@@ -108,10 +108,15 @@ object MessagePack {
             val tag = byte()
             return when {
                 tag <= 0x7f -> tag.toLong()
+
                 tag >= 0xe0 -> (tag - 256).toLong()
+
                 tag and 0xe0 == 0xa0 -> text(tag and 0x1f)
+
                 tag and 0xf0 == 0x90 -> array(tag and 0x0f, depth)
+
                 tag and 0xf0 == 0x80 -> map(tag and 0x0f, depth)
+
                 else -> when (tag) {
                     0xc0 -> null
                     0xc2 -> false

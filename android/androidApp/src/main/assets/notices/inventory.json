@@ -2,15 +2,15 @@
   "schema": 1,
   "components": [
     {
-      "coordinate": "androidx.activity:activity-compose:1.12.4",
+      "coordinate": "androidx.activity:activity-compose:1.13.0",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.activity:activity-ktx:1.12.4",
+      "coordinate": "androidx.activity:activity-ktx:1.13.0",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.activity:activity:1.12.4",
+      "coordinate": "androidx.activity:activity:1.13.0",
       "notice": "androidx.txt"
     },
     {
@@ -18,7 +18,7 @@
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.annotation:annotation-jvm:1.9.1",
+      "coordinate": "androidx.annotation:annotation-jvm:1.10.0",
       "notice": "androidx.txt"
     },
     {
@@ -34,75 +34,79 @@
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.collection:collection-jvm:1.5.0",
+      "coordinate": "androidx.collection:collection-jvm:1.6.0",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.collection:collection-ktx:1.5.0",
+      "coordinate": "androidx.collection:collection-ktx:1.6.0",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.compose.animation:animation-android:1.11.0",
+      "coordinate": "androidx.compose.animation:animation-android:1.13.0",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.compose.animation:animation-core-android:1.11.0",
+      "coordinate": "androidx.compose.animation:animation-core-android:1.13.0",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.compose.foundation:foundation-android:1.11.0",
+      "coordinate": "androidx.compose.foundation:foundation-android:1.13.0",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.compose.foundation:foundation-layout-android:1.11.0",
+      "coordinate": "androidx.compose.foundation:foundation-layout-android:1.13.0",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.compose.material3:material3-android:1.4.0",
+      "coordinate": "androidx.compose.material3:material3-android:1.5.0",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.compose.material:material-ripple-android:1.11.0",
+      "coordinate": "androidx.compose.material3:material3-ripple-android:1.5.0",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.compose.runtime:runtime-android:1.11.0",
+      "coordinate": "androidx.compose.material:material-ripple-android:1.13.0",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.compose.runtime:runtime-annotation-android:1.11.0",
+      "coordinate": "androidx.compose.runtime:runtime-android:1.13.0",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.compose.runtime:runtime-retain-android:1.11.0",
+      "coordinate": "androidx.compose.runtime:runtime-annotation-android:1.13.0",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.compose.runtime:runtime-saveable-android:1.11.0",
+      "coordinate": "androidx.compose.runtime:runtime-retain-android:1.13.0",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.compose.ui:ui-android:1.11.0",
+      "coordinate": "androidx.compose.runtime:runtime-saveable-android:1.13.0",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.compose.ui:ui-geometry-android:1.11.0",
+      "coordinate": "androidx.compose.ui:ui-android:1.13.0",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.compose.ui:ui-graphics-android:1.11.0",
+      "coordinate": "androidx.compose.ui:ui-geometry-android:1.13.0",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.compose.ui:ui-text-android:1.11.0",
+      "coordinate": "androidx.compose.ui:ui-graphics-android:1.13.0",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.compose.ui:ui-unit-android:1.11.0",
+      "coordinate": "androidx.compose.ui:ui-text-android:1.13.0",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.compose.ui:ui-util-android:1.11.0",
+      "coordinate": "androidx.compose.ui:ui-unit-android:1.13.0",
+      "notice": "androidx.txt"
+    },
+    {
+      "coordinate": "androidx.compose.ui:ui-util-android:1.13.0",
       "notice": "androidx.txt"
     },
     {
@@ -110,7 +114,7 @@
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.core:core-ktx:1.16.0",
+      "coordinate": "androidx.core:core-ktx:1.19.0",
       "notice": "androidx.txt"
     },
     {
@@ -118,7 +122,7 @@
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.core:core:1.16.0",
+      "coordinate": "androidx.core:core:1.19.0",
       "notice": "androidx.txt"
     },
     {
@@ -126,19 +130,15 @@
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.documentfile:documentfile:1.0.0",
+      "coordinate": "androidx.emoji2:emoji2:1.7.0",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.dynamicanimation:dynamicanimation:1.0.0",
+      "coordinate": "androidx.graphics:graphics-path:1.1.0",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.emoji2:emoji2:1.4.0",
-      "notice": "androidx.txt"
-    },
-    {
-      "coordinate": "androidx.graphics:graphics-path:1.0.1",
+      "coordinate": "androidx.graphics:graphics-shapes-android:1.0.1",
       "notice": "androidx.txt"
     },
     {
@@ -146,79 +146,51 @@
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.legacy:legacy-support-core-utils:1.0.0",
+      "coordinate": "androidx.lifecycle:lifecycle-common-java8:2.11.1",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.lifecycle:lifecycle-common-java8:2.10.0",
+      "coordinate": "androidx.lifecycle:lifecycle-common-jvm:2.11.1",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.lifecycle:lifecycle-common-jvm:2.10.0",
+      "coordinate": "androidx.lifecycle:lifecycle-livedata-core:2.11.1",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.lifecycle:lifecycle-livedata-core-ktx:2.10.0",
+      "coordinate": "androidx.lifecycle:lifecycle-process:2.11.1",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.lifecycle:lifecycle-livedata-core:2.10.0",
+      "coordinate": "androidx.lifecycle:lifecycle-runtime-android:2.11.1",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.lifecycle:lifecycle-livedata:2.10.0",
+      "coordinate": "androidx.lifecycle:lifecycle-runtime-compose-android:2.11.1",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.lifecycle:lifecycle-process:2.10.0",
+      "coordinate": "androidx.lifecycle:lifecycle-runtime-ktx-android:2.11.1",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.lifecycle:lifecycle-runtime-android:2.10.0",
+      "coordinate": "androidx.lifecycle:lifecycle-viewmodel-android:2.11.1",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.lifecycle:lifecycle-runtime-compose-android:2.10.0",
+      "coordinate": "androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.1",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.lifecycle:lifecycle-runtime-ktx-android:2.10.0",
+      "coordinate": "androidx.lifecycle:lifecycle-viewmodel-savedstate-android:2.11.1",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.lifecycle:lifecycle-viewmodel-android:2.10.0",
+      "coordinate": "androidx.navigationevent:navigationevent-android:1.1.0",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.lifecycle:lifecycle-viewmodel-ktx:2.10.0",
-      "notice": "androidx.txt"
-    },
-    {
-      "coordinate": "androidx.lifecycle:lifecycle-viewmodel-savedstate-android:2.10.0",
-      "notice": "androidx.txt"
-    },
-    {
-      "coordinate": "androidx.lifecycle:lifecycle-viewmodel:2.10.0",
-      "notice": "androidx.txt"
-    },
-    {
-      "coordinate": "androidx.loader:loader:1.0.0",
-      "notice": "androidx.txt"
-    },
-    {
-      "coordinate": "androidx.localbroadcastmanager:localbroadcastmanager:1.0.0",
-      "notice": "androidx.txt"
-    },
-    {
-      "coordinate": "androidx.navigationevent:navigationevent-android:1.0.2",
-      "notice": "androidx.txt"
-    },
-    {
-      "coordinate": "androidx.navigationevent:navigationevent-compose-android:1.0.2",
-      "notice": "androidx.txt"
-    },
-    {
-      "coordinate": "androidx.print:print:1.0.0",
+      "coordinate": "androidx.navigationevent:navigationevent-compose-android:1.1.0",
       "notice": "androidx.txt"
     },
     {
@@ -226,15 +198,15 @@
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.savedstate:savedstate-android:1.4.0",
+      "coordinate": "androidx.savedstate:savedstate-android:1.5.0",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.savedstate:savedstate-compose-android:1.4.0",
+      "coordinate": "androidx.savedstate:savedstate-compose-android:1.5.0",
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "androidx.savedstate:savedstate-ktx:1.4.0",
+      "coordinate": "androidx.savedstate:savedstate-ktx:1.5.0",
       "notice": "androidx.txt"
     },
     {
@@ -243,10 +215,6 @@
     },
     {
       "coordinate": "androidx.tracing:tracing:1.2.0",
-      "notice": "androidx.txt"
-    },
-    {
-      "coordinate": "androidx.transition:transition:1.6.0",
       "notice": "androidx.txt"
     },
     {
@@ -262,27 +230,31 @@
       "notice": "androidx.txt"
     },
     {
-      "coordinate": "org.jetbrains:annotations:23.0.0",
-      "notice": "annotations.txt"
-    },
-    {
-      "coordinate": "org.jspecify:jspecify:1.0.0",
-      "notice": "annotations.txt"
+      "coordinate": "com.ensarsarajcic.kotlinx:serialization-msgpack-jvm:0.6.1",
+      "notice": "msgpack.txt"
     },
     {
       "coordinate": "com.google.guava:listenablefuture:1.0",
       "notice": "guava.txt"
     },
     {
+      "coordinate": "com.squareup.okhttp3:okhttp-android:5.5.1",
+      "notice": "square.txt"
+    },
+    {
+      "coordinate": "com.squareup.okio:okio-jvm:3.18.1",
+      "notice": "square.txt"
+    },
+    {
       "coordinate": "org.jetbrains.kotlin:kotlin-stdlib:2.4.21",
       "notice": "kotlin.txt"
     },
     {
-      "coordinate": "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2",
+      "coordinate": "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0",
       "notice": "kotlin.txt"
     },
     {
-      "coordinate": "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.10.2",
+      "coordinate": "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0",
       "notice": "kotlin.txt"
     },
     {
@@ -290,16 +262,12 @@
       "notice": "kotlin.txt"
     },
     {
-      "coordinate": "com.ensarsarajcic.kotlinx:serialization-msgpack-jvm:0.6.1",
-      "notice": "msgpack.txt"
+      "coordinate": "org.jetbrains:annotations:23.0.0",
+      "notice": "annotations.txt"
     },
     {
-      "coordinate": "com.squareup.okhttp3:okhttp-android:5.3.2",
-      "notice": "square.txt"
-    },
-    {
-      "coordinate": "com.squareup.okio:okio-jvm:3.16.4",
-      "notice": "square.txt"
+      "coordinate": "org.jspecify:jspecify:1.0.0",
+      "notice": "annotations.txt"
     }
   ],
   "fonts": [

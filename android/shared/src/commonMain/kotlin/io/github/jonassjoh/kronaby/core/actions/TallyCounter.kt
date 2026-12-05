@@ -64,12 +64,17 @@ data class TallyCounter(val value: Int = 0, val active: Boolean = false) {
                     }
                     val step = when (gesture) {
                         WatchGesture.PRESS -> 1
+
                         WatchGesture.DOUBLE_PRESS -> 2
+
                         WatchGesture.TRIPLE_PRESS -> 3
+
                         WatchGesture.QUADRUPLE_PRESS -> 4
+
                         WatchGesture.LONG_PRESS, WatchGesture.DOUBLE_LONG_PRESS,
                         WatchGesture.TRIPLE_LONG_PRESS, WatchGesture.QUADRUPLE_LONG_PRESS,
                         -> LONG_PRESS_STEP
+
                         else -> continue
                     }
                     add(

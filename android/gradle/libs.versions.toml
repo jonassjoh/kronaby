@@ -1,13 +1,13 @@
 [versions]
-agp = "9.2.1"
+agp = "9.5.3"
 kotlin = "2.4.21"
-coroutines = "1.10.2"
-activity = "1.12.4"
-lifecycle = "2.10.0"
-compose = "2026.04.01"
-ktlint = "1.7.1"
+coroutines = "1.11.0"
+activity = "1.13.0"
+lifecycle = "2.11.1"
+compose = "2026.11.01"
+ktlint = "1.8.0"
 messagepack = "0.6.1"
-okhttp = "5.3.2"
+okhttp = "5.5.1"
 
 [libraries]
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }

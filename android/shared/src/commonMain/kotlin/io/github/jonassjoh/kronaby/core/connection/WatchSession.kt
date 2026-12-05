@@ -122,13 +122,16 @@ class WatchSession(
                 // per victorcrimea/kronaby (Apex 43 mm, firmware 20180911.01.03) and the printed dial.
                 when (identification.deviceType) {
                     1 -> DialCapabilities(faceCount = 2, hundredScaleDials = setOf(1))
+
                     2 -> DialCapabilities(faceCount = 1)
+
                     3 -> DialCapabilities(
                         faceCount = 3,
                         hundredScaleDials = setOf(1),
                         weekdayScaleDials = setOf(2),
                         handCounts = listOf(2, 1, 1),
                     )
+
                     else -> DialCapabilities()
                 }
             }

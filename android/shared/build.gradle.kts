@@ -6,7 +6,7 @@ plugins {
 kotlin {
     android {
         namespace = "io.github.jonassjoh.kronaby.core"
-        compileSdk = 36
+        compileSdk = 37
         minSdk = 26
     }
 

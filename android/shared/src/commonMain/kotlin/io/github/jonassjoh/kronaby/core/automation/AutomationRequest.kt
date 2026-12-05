@@ -78,11 +78,13 @@ sealed interface AutomationRequest {
                 AutomationKind.VIBRATE -> Vibrate(
                     extra(AutomationExtras.PULSES)?.let { int(it, 1..MAX_PULSES) ?: return null } ?: 1,
                 )
+
                 AutomationKind.WATCH_DND -> {
                     val start = extra(AutomationExtras.START)?.let { time(it) ?: return null }
                     val end = extra(AutomationExtras.END)?.let { time(it) ?: return null }
                     WatchDnd(bool(extra(AutomationExtras.ENABLED)) ?: return null, start, end)
                 }
+
                 AutomationKind.SHOW -> {
                     val hour = extra(AutomationExtras.HOUR)?.let { int(it, 0..59) ?: return null }
                     val minute = extra(AutomationExtras.MINUTE)?.let { int(it, 0..59) ?: return null }
@@ -92,6 +94,7 @@ sealed interface AutomationRequest {
                     if (listOf(hour, minute, value1, value2).all { it == null }) return null
                     Show(hour, minute, value1, value2, seconds ?: DEFAULT_SECONDS)
                 }
+
                 AutomationKind.ALARM -> {
                     val slot = int(extra(AutomationExtras.SLOT), 1..WeeklyAlarm.MAX_ALARMS) ?: return null
                     val enabled = extra(AutomationExtras.ENABLED)?.let { bool(it) ?: return null } ?: true

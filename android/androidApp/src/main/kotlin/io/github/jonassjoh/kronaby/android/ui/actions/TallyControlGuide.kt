@@ -21,7 +21,9 @@ internal fun TallyControlGuide() {
                         if (control.delta > 0) R.string.counter_increment_by else R.string.counter_decrement_by,
                         abs(control.delta),
                     )
+
                     TallyOperation.RESET -> stringResource(R.string.tally_reset)
+
                     TallyOperation.EXIT -> stringResource(R.string.stop_counter)
                 }
                 CompanionRow(description, trailing = { GestureMark(control.gesture) })

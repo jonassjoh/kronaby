@@ -97,7 +97,9 @@ class WatchStepsTest {
         }
         override suspend fun readCommand(): ByteArray = when (reads++) {
             0 -> MessagePack.encode(mapOf(0 to mapOf(345 to "steps_day", 612 to "steps_target")))
+
             1 -> MessagePack.encode(mapOf(0 to null))
+
             else -> {
                 gate?.await()
                 response(listOf(12345, 27))

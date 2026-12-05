@@ -42,9 +42,11 @@ internal fun WatchConnectionScreen(
 
     when {
         state.connection == SessionState.READY -> ConnectedWatch(state, model)
+
         state.connection != SessionState.DISCONNECTED || state.busy -> {
             CompanionRow(stringResource(R.string.cancel_connection), onClick = model::disconnect)
         }
+
         else -> WatchList(state, model, onScan, onKnownDevices)
     }
 }

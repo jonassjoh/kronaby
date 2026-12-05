@@ -169,11 +169,13 @@ class MqttClientTest {
                 synchronized(packets) { packets += packet }
                 when (packet[0].toInt() and 0xF0) {
                     0x10 -> output.write(connack)
+
                     0x30 -> if (packet[0].toInt() and 0x06 == 0x02) {
                         val topicLength = ((packet[2].toInt() and 0xFF) shl 8) or (packet[3].toInt() and 0xFF)
                         val id = packet.copyOfRange(4 + topicLength, 6 + topicLength)
                         output.write(byteArrayOf(0x40, 2) + id)
                     }
+
                     0xE0 -> return
                 }
                 output.flush()

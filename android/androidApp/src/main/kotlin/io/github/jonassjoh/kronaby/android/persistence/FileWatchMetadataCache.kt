@@ -35,6 +35,7 @@ class FileWatchMetadataCache(private val directory: File) : WatchMetadataCache {
                     val id = name.removePrefix(COMMAND_PREFIX).toInt()
                     commands[id] = properties.getProperty(name)
                 }
+
                 name.startsWith(FIELD_PREFIX) -> {
                     val id = name.removePrefix(FIELD_PREFIX).toLong()
                     fields[id] = properties.getProperty(name)

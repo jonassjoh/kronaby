@@ -116,17 +116,25 @@ internal fun SettingsScreen(
         )
         val explanation = when {
             !state.backgroundSupported -> R.string.background_unsupported
+
             !state.hasRememberedWatch -> R.string.background_connect_first
+
             state.backgroundEnabled && !state.reconnectOnOpen -> R.string.background_paused
+
             state.backgroundEnabled && state.backgroundAssociated && !state.backgroundObserving ->
                 R.string.background_restore_needed
+
             recovery.exhausted -> R.string.background_retries_exhausted
+
             state.backgroundReady -> null
+
             // Android binds the companion service (which keeps this app awake in the background) only when the
             // watch connects or appears. Approving while the official app holds the link means no such event yet.
             state.backgroundEnabled && state.backgroundAssociated &&
                 state.connection != SessionState.DISCONNECTED -> R.string.background_starts_on_reconnect
+
             state.backgroundEnabled && state.backgroundAssociated -> R.string.background_waiting
+
             else -> null
         }
         explanation?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) }

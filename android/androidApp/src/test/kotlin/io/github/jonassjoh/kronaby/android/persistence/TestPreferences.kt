@@ -20,9 +20,13 @@ internal class TestPreferences {
                 edits++
                 editor()
             }
+
             "contains" -> values.containsKey(args[0])
+
             "getAll" -> values.toMap()
+
             "getString", "getStringSet", "getBoolean", "getInt" -> values[args[0]] ?: args[1]
+
             else -> error("Unexpected preference operation: ${method.name}")
         }
     } as SharedPreferences
@@ -40,14 +44,17 @@ internal class TestPreferences {
                     clear = true
                     proxy
                 }
+
                 "putStringSet", "putString", "putBoolean", "putInt" -> {
                     pending[args[0] as String] = args[1]
                     proxy
                 }
+
                 "remove" -> {
                     pending[args[0] as String] = null
                     proxy
                 }
+
                 "apply", "commit" -> {
                     if (method.name == "commit" && failCommit) return@newProxyInstance false
                     if (clear) values.clear()
@@ -68,6 +75,7 @@ internal class TestPreferences {
                         null
                     }
                 }
+
                 else -> error("Unexpected editor operation: ${method.name}")
             }
         } as SharedPreferences.Editor

@@ -40,10 +40,12 @@ internal class AndroidBookmarkLocation(private val context: Context) {
         val manager = context.getSystemService(LocationManager::class.java)
         val provider = when {
             manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+
             granted(
                 Manifest.permission.ACCESS_FINE_LOCATION,
             ) && manager.isProviderEnabled(LocationManager.GPS_PROVIDER) ->
                 LocationManager.GPS_PROVIDER
+
             else -> error("Location unavailable")
         }
         return withTimeoutOrNull(REQUEST_TIMEOUT_MILLIS) {

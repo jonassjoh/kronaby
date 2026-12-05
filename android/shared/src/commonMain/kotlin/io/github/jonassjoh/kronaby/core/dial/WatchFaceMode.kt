@@ -17,10 +17,12 @@ data class DialSyncPlan(val face: Boolean, val clock: Boolean)
  */
 fun DialConfiguration.syncPlan(trigger: DialSyncTrigger): DialSyncPlan = when (mode) {
     WatchFaceMode.MANAGED -> DialSyncPlan(face = configured, clock = configured)
+
     WatchFaceMode.RESTORE_ONLY -> DialSyncPlan(
         face = trigger != DialSyncTrigger.BACKGROUND,
         clock = trigger == DialSyncTrigger.RESTORE && restoreSetsTime,
     )
+
     WatchFaceMode.OFF -> DialSyncPlan(face = false, clock = false)
 }
 

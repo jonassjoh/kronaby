@@ -389,9 +389,11 @@ internal fun NotificationsScreen(
         }
         when {
             loading -> pageItem { Text(stringResource(R.string.notification_loading)) }
+
             failed -> pageItem {
                 CompanionRow(stringResource(R.string.notification_load_failed), onClick = { refresh++ })
             }
+
             else -> {
                 val available = apps.filter {
                     it.canNotify && it.packageName !in drafts && (

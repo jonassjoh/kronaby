@@ -26,13 +26,20 @@ data class MqttRequest(
 ) {
     val problem: MqttProblem? get() = when {
         host.isEmpty() || host.any { it.isWhitespace() || it in "/@?#" } -> MqttProblem.HOST
+
         port !in 1..MAX_PORT -> MqttProblem.PORT
+
         !MqttPackets.validTopic(topic) -> MqttProblem.TOPIC
+
         payload.length > MAX_REQUEST_BODY_CHARACTERS -> MqttProblem.PAYLOAD
+
         !MqttPackets.validString(clientId) -> MqttProblem.CLIENT_ID
+
         !MqttPackets.validString(username) -> MqttProblem.USERNAME
+
         // MQTT 3.1.1 only allows a password together with a username.
         !MqttPackets.validString(password) || (password.isNotEmpty() && username.isEmpty()) -> MqttProblem.PASSWORD
+
         else -> null
     }
     val valid: Boolean get() = problem == null
@@ -43,6 +50,7 @@ data class MqttRequest(
         port = when (port) {
             MqttPackets.DEFAULT_PORT, MqttPackets.DEFAULT_TLS_PORT ->
                 if (enabled) MqttPackets.DEFAULT_TLS_PORT else MqttPackets.DEFAULT_PORT
+
             else -> port
         },
     )

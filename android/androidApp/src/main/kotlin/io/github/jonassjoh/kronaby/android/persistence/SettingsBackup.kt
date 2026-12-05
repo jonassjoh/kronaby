@@ -50,13 +50,19 @@ object SettingsBackup {
                 val value = typed.get("v")
                 when (typed.getString("t")) {
                     "b" -> value as Boolean
+
                     "i" -> (value as Number).toInt()
+
                     "l" -> (value as Number).toLong()
+
                     "f" -> (value as Number).toFloat()
+
                     "s" -> value as String
+
                     "set" -> (value as JSONArray).let { array ->
                         (0 until array.length()).map(array::getString).toSet()
                     }
+
                     else -> error("Unknown value type")
                 }
             }

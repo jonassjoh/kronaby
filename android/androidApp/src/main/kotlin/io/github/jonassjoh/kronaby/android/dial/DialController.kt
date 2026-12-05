@@ -281,15 +281,23 @@ class DialController(
         val caps = dial.capabilities
         return when (dialFeature(content).requirement) {
             DialRequirement.CLOCK -> dial.canSetClock
+
             // Restore only never writes the native world-time offset, so world time needs remote hands there.
             DialRequirement.WORLD_TIME ->
                 if (mode == WatchFaceMode.RESTORE_ONLY) dial.canSetWeather else dial.canSetWorldTime
+
             DialRequirement.REMOTE_DATA -> dial.canSetWeather
+
             DialRequirement.UV_INDEX -> dial.canSetWeather && uvDialScale(caps, index) != null
+
             DialRequirement.DAY_OF_WEEK -> dial.canSetDayOfWeek && dayOfWeekDialSlotAvailable(caps, index)
+
             DialRequirement.DATE -> dial.canSetDate && dateDialSlotAvailable(caps, index)
+
             DialRequirement.STEPS -> dial.canSetSteps && percentageDialSlotAvailable(caps, index)
+
             DialRequirement.PHONE_BATTERY -> dial.canSetPhoneBattery && percentageDialSlotAvailable(caps, index)
+
             DialRequirement.PERCENT -> dial.canSetWeather && percentageDialSlotAvailable(caps, index)
         }
     }
@@ -614,7 +622,9 @@ class DialController(
                                 preview == context.getString(R.string.dial_data_unavailable)
                         } ->
                             R.string.dial_weather_missing
+
                         !state.value.canSetDials -> R.string.dial_clock_only
+
                         else -> R.string.dial_sent
                     },
                 )

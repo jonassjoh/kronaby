@@ -97,11 +97,15 @@ internal fun DialState.previewHands(
 
     return when (mode) {
         TIME_MODE -> clock(base, twentyFourHourOnly)
+
         DialWriter.NATIVE_WORLD_TIME_MODE ->
             clock(now.atZone(DialClock.worldZone(settings, phoneZone)), settings.twentyFourHour || twentyFourHourOnly)
+
         // SUN at the top, then MON … SAT clockwise.
         WEEKDAY_MODE -> if (index == 0) fallback else single(base.dayOfWeek.value % WEEKDAYS * FULL_TURN / WEEKDAYS)
+
         DATE_MODE -> if (index == 0) fallback else single((base.dayOfMonth - 1) * FULL_TURN / DATE_MARKS)
+
         else -> fallback
     }
 }

@@ -190,14 +190,17 @@ class TallyModuleLifecycleTest {
                         pending[args[0] as String] = args[1]
                         proxy
                     }
+
                     "remove" -> {
                         pending[args[0] as String] = null
                         proxy
                     }
+
                     "apply", "commit" -> {
                         values.putAll(pending)
                         true
                     }
+
                     else -> error("Unexpected preference write: ${method.name}")
                 }
             } as SharedPreferences.Editor

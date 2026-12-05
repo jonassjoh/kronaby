@@ -54,8 +54,11 @@ abstract class VolumeModule(private val context: Context, private val environmen
         if (environment.busy() && !target.holding) return
         when (target.onEvent(event, assignment)) {
             VolumeInput.NONE -> Unit
+
             VolumeInput.STOP_HOLD -> deactivate()
+
             VolumeInput.STEP -> step()
+
             VolumeInput.START_HOLD -> {
                 environment.changed()
                 if (!step()) {

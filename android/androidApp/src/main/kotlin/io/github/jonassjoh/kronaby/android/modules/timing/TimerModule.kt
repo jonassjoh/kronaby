@@ -100,6 +100,7 @@ class TimerModule(
         }
         when (pressAction) {
             TimerPressAction.SHOW_REMAINING -> countdown.remaining(now)?.let { show(session, it) }
+
             TimerPressAction.CANCEL -> {
                 cancelTimer()
                 pulse(session, 2)
