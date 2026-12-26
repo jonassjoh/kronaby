@@ -48,6 +48,7 @@ class NotificationRelayTest {
         var granted = true
         var dnd = false
         var inUse = false
+        var pressWaits = false
         var minute = 12 * 60
         var day = 1
         var elapsed = 0L
@@ -77,6 +78,7 @@ class NotificationRelayTest {
             },
             log = { log += it },
             phoneInUse = { inUse },
+            pressWaiting = { pressWaits },
         )
     }
 
@@ -357,6 +359,119 @@ class NotificationRelayTest {
         advanceUntilIdle()
         assertEquals(1, f.restored)
         assertFalse(f.relay.working)
+    }
+
+    @Test
+    fun aPressPutsTheDialBackBeforeTheTimeOfTheHandsIsOver() = runTest {
+        val f = Fixture(this, hands = true)
+        f.relay.configure(selected.copy(handSeconds = 30))
+        f.relay.listenerConnected(emptyList())
+        f.relay.posted(event())
+        advanceTimeBy(2_000)
+        assertEquals(1, f.shown.size)
+        assertEquals(0, f.restored)
+        f.relay.endHands()
+        runCurrent()
+        assertEquals(1, f.restored)
+        assertFalse(f.relay.working)
+        advanceUntilIdle()
+        assertEquals(1, f.restored)
+
+        // Only those hands: the next notification shows its own.
+        f.elapsed = 40_000
+        f.relay.posted(event("two"))
+        advanceUntilIdle()
+        assertEquals(2, f.shown.size)
+        assertEquals(2, f.restored)
+    }
+
+    @Test
+    fun aPressDuringThePulsesLetsThemFinishAndLeavesOutTheHands() = runTest {
+        val f = Fixture(this, hands = true)
+        f.relay.configure(selected.copy(apps = mapOf("chat" to 11)))
+        f.relay.listenerConnected(emptyList())
+        f.relay.posted(event())
+        advanceTimeBy(100)
+        f.relay.endHands()
+        runCurrent()
+        assertTrue(f.relay.working)
+        advanceUntilIdle()
+        // Eleven go out as two patterns; the second one still comes.
+        assertEquals(2, f.first.packets.size)
+        assertTrue(f.shown.isEmpty())
+        assertEquals(0, f.restored)
+        assertFalse(f.relay.working)
+    }
+
+    @Test
+    fun aPressDuringTheHandsWritePutsTheDialBackRightAfterIt() = runTest {
+        val f = Fixture(this, hands = true)
+        f.relay.configure(selected.copy(handSeconds = 30))
+        f.relay.listenerConnected(emptyList())
+        f.showGate = CompletableDeferred()
+        f.relay.posted(event())
+        advanceTimeBy(2_000)
+        f.relay.endHands()
+        runCurrent()
+        assertTrue(f.relay.working)
+        f.showGate?.complete(Unit)
+        runCurrent()
+        assertEquals(1, f.shown.size)
+        assertEquals(1, f.restored)
+        assertFalse(f.relay.working)
+    }
+
+    @Test
+    fun aPressWhileTheNextNotificationPulsesEndsTheHandsOfTheFirst() = runTest {
+        val f = Fixture(this, hands = true)
+        f.relay.configure(selected.copy(apps = mapOf("chat" to 2, "mail" to 5), handSeconds = 30))
+        f.relay.listenerConnected(emptyList())
+        f.relay.posted(event())
+        advanceTimeBy(8_000)
+        f.elapsed = 8_000
+        f.relay.posted(NotificationEvent("mail", "two", 1))
+        advanceTimeBy(100)
+        f.relay.endHands()
+        runCurrent()
+        assertEquals(1, f.restored)
+        advanceUntilIdle()
+        assertEquals(listOf(HandTarget(hour = 2).angles()), f.shown)
+        assertEquals(1, f.restored)
+        assertFalse(f.relay.working)
+    }
+
+    @Test
+    fun aNotificationComesAfterAPressThatWaitsForTheWatch() = runTest {
+        val f = Fixture(this)
+        f.relay.configure(selected)
+        f.relay.listenerConnected(emptyList())
+        f.pressWaits = true
+        f.relay.posted(event())
+        advanceTimeBy(1_000)
+        assertTrue(f.first.packets.isEmpty())
+        f.pressWaits = false
+        advanceUntilIdle()
+        assertEquals(1, f.first.packets.size)
+    }
+
+    @Test
+    fun aPressLeavesTheHandsOfARingingCall() = runTest {
+        val f = Fixture(this, hands = true)
+        f.relay.configure(selected.copy(callsEnabled = true, callHourHand = 12, callMinuteHand = 6))
+        f.relay.listenerConnected(emptyList())
+        f.ringing = true
+        f.relay.callStateChanged(true)
+        advanceTimeBy(1_000)
+        f.relay.endHands()
+        advanceTimeBy(5_000)
+        assertEquals(1, f.shown.size)
+        assertEquals(0, f.restored)
+        // It goes on vibrating as well.
+        assertTrue(f.first.packets.size > 1)
+        f.ringing = false
+        f.relay.callStateChanged(false)
+        advanceUntilIdle()
+        assertEquals(1, f.restored)
     }
 
     @Test

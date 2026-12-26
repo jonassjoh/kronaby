@@ -15,7 +15,7 @@ Button modules acting on the phone only.
 
 ## Quiet ringing calls
 
-- If the watch is ready and the phone ringing, the notification listener requests `HINT_HOST_DISABLE_CALL_EFFECTS`. Reported as *requested*: Android or the dialer may ignore it. Doesn't answer, reject or change volume/DND.
+- If the watch is ready and the phone ringing, the notification listener requests `HINT_HOST_DISABLE_CALL_EFFECTS`. A press while the watch vibrates for the call still counts. Reported as *requested*: Android or the dialer may ignore it. Doesn't answer, reject or change volume/DND.
 - Lease ≤ 90 s, not extended by repeat presses. Released on ringing end, lost phone-state/listener access (polled every 250 ms), disable, remove, rebind or disconnect.
 - Only this app's hint is touched; one lease token per module copy. Never persisted. If clearing fails, the app points to Restore call sounds or revoking notification access.
 - `TelecomManager.silenceRinger` not used: needs privileged permission or dialer role.

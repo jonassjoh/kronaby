@@ -85,6 +85,8 @@ class NotificationRelay(
     private val epochMillis: () -> Long = System::currentTimeMillis,
     // The ringing caller's number, where Android reports it.
     callerNumber: () -> String? = { null },
+    // A press on the watch waits for it: whatever is still to be sent comes after the press.
+    private val pressWaiting: () -> Boolean = { false },
 ) {
     private val policy = NotificationPolicy(ownPackage)
 
@@ -112,6 +114,9 @@ class NotificationRelay(
     private val handWrites = Mutex()
     private var holder: Job? = null
     private var callShown = false
+
+    // The notification or test that a press on the watch took the hands from ([endHands]).
+    private var endedByPress: Job? = null
 
     // Forwarded notifications that are reminded of while they stay on the phone, by notification key.
     private val reminders = linkedMapOf<String, Job>()
@@ -217,14 +222,23 @@ class NotificationRelay(
         calls.cancel()
     }
 
+    /**
+     * A press on the watch: hands on the dial go back now, and pulses under way are not followed by any. A ringing
+     * call keeps its hands, they hold up no action.
+     */
+    fun endHands() {
+        endedByPress = job
+        holder?.cancel()
+    }
+
     private fun dropHeld() {
         held?.cancel()
         held = null
         heldKey = null
     }
 
-    /** Nothing writes to the watch: no other feature, and neither pulses nor a hands write of ours. */
-    private fun free() = eligible() && !pulsing && !handWrites.isLocked && !calls.working
+    /** No press waits and nothing writes to the watch: no other feature, no pulses or hands write of ours. */
+    private fun free() = !pressWaiting() && eligible() && !pulsing && !handWrites.isLocked && !calls.working
 
     private fun inUseSkips() = settings.value.skipWhilePhoneInUse && phoneInUse()
 
@@ -416,7 +430,7 @@ class NotificationRelay(
             // Cancelling a GATT write half way closes the link (see WatchFeedback), so a stop takes effect after it.
             withContext(NonCancellable) {
                 handWrites.withLock {
-                    if (!callShown && shows(target, hands.angles())) {
+                    if (endedByPress !== sender && !callShown && shows(target, hands.angles())) {
                         // Hands shown before end here without the dial going back: that is this one's part now.
                         val earlier = holder
                         holder = sender
@@ -424,7 +438,7 @@ class NotificationRelay(
                     }
                 }
             }
-            if (holder === sender) delay(seconds * MILLIS_PER_SECOND)
+            if (holder === sender && endedByPress !== sender) delay(seconds * MILLIS_PER_SECOND)
         } finally {
             if (holder === sender) {
                 withContext(NonCancellable) {

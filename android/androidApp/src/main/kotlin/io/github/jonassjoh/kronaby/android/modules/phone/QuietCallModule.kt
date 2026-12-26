@@ -25,6 +25,7 @@ import io.github.jonassjoh.kronaby.core.actions.ActionAssignment
 import io.github.jonassjoh.kronaby.core.actions.PhoneActionFeature
 import io.github.jonassjoh.kronaby.core.actions.WatchAction
 import io.github.jonassjoh.kronaby.core.actions.WatchFeature
+import io.github.jonassjoh.kronaby.core.connection.SessionState
 import io.github.jonassjoh.kronaby.core.connection.WatchSession
 import io.github.jonassjoh.kronaby.core.protocol.WatchButtonEvent
 
@@ -61,17 +62,19 @@ class QuietCallModule(
     }
 
     private fun request() {
-        if (environment.busy() || environment.disconnecting()) return
+        if (environment.disconnecting()) return
         if (!NotificationAccess.granted(context) || !phoneStateAccess(context)) {
             environment.report(context.getString(R.string.quiet_call_permissions))
             return
         }
-        environment.execute(action) {
-            if (controller.request()) {
-                environment.report(context.getString(R.string.quiet_call_requested))
-            } else {
-                environment.report(context.getString(R.string.quiet_call_unavailable))
-            }
+        // Not through environment.busy or execute: the request only acts on the phone, and the watch is busy with
+        // the call's own vibration just when this is pressed. A ready watch and an enabled action are still needed.
+        val host = environment.state.value
+        if (host.connection != SessionState.READY || !host.moduleEnablement.isEnabled(action)) return
+        if (controller.request()) {
+            environment.report(context.getString(R.string.quiet_call_requested))
+        } else {
+            environment.report(context.getString(R.string.quiet_call_unavailable))
         }
     }
 

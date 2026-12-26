@@ -71,6 +71,12 @@ Unverified on hardware: delivery, pulse feel, listener lifecycle, SIM setups, `d
   The minute hand is the app's own (0 = 12) unless a rule sets it.
 - Hands that still show do not hold up the next notification, call or test: it pulses at once and its hands
   replace them. The dial is put back once, by whoever showed last. Only pulses and hand writes are waited for.
+- A press that has an action ends the hands (`PressQueue`): the dial is put back, then the action runs. During
+  the pulses it waits for their end and no hands follow. Presses wait in their order for up to 10 s, then they
+  are dropped (logged). The same goes for the hands of reminders and phone alerts.
+- Emergency, Stop alarm, Snooze alarm, Quiet ringing calls and Decline call run at once and end the hands too.
+- A press without an action leaves the hands. A ringing call keeps its hands; an action waits only for its
+  pulses. **Not yet verified on hardware.**
 - Rules per app: a name or word with a minute-hand number and a scope (name and text, name only, text only),
   read as plain text or, with *Regular expression* switched on for the rule, as a regular expression. Found
   case-insensitively anywhere in the value, first in the notification's title, conversation title and sub text

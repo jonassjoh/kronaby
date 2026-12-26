@@ -35,8 +35,12 @@ class StopAlarmModule(
     override fun onEvent(event: WatchButtonEvent, assignment: ActionAssignment?) {
         if (environment.disconnecting() || trigger?.requested(event, assignment) != true) return
         val session = target
-        environment.execute(action) {
-            if (!PhoneAlarm.dismiss(context)) environment.report(context.getString(R.string.stop_alarm_failed))
+        // Not through environment.execute: stopping the alarm only acts on the phone, so a watch busy with a
+        // notification must not swallow the press. Pushers, Test now and macros check that the action is enabled.
+        if (!PhoneAlarm.dismiss(context)) {
+            // The phone still rings, so the watch's copy is left ringing with it.
+            environment.report(context.getString(R.string.stop_alarm_failed))
+            return
         }
         environment.phoneAlarmEnded()
         if (session != null && session.hasCommand(WatchCommand.VIBRATOR_END)) {
