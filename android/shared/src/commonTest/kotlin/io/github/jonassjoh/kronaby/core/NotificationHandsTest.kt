@@ -4,6 +4,7 @@ import io.github.jonassjoh.kronaby.core.dial.HandAngles
 import io.github.jonassjoh.kronaby.core.notifications.HandTarget
 import io.github.jonassjoh.kronaby.core.notifications.NotificationSettings
 import io.github.jonassjoh.kronaby.core.notifications.RuleScope
+import io.github.jonassjoh.kronaby.core.notifications.TextFilter
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -55,6 +56,33 @@ class NotificationHandsTest {
     }
 
     @Test
+    fun anAppTakenOffTheListHasNothingReadAndKeepsNothing() {
+        val filtered = settings.copy(
+            textFilters = mapOf(signal to TextFilter(include = listOf("urgent")), "gone" to TextFilter(listOf("x"))),
+            people = settings.people + ("gone" to mapOf("Anna" to HandTarget(1, 1))),
+            patterns = mapOf(signal to "long"),
+            ruleScopes = mapOf(signal to mapOf("Anna" to RuleScope.NAME)),
+            regexRules = mapOf(signal to setOf("Anna")),
+            handsOff = setOf("mail"),
+        )
+        // Settings left over for an app that is not selected do not make its notifications be read.
+        assertFalse(filtered.wantsSender("gone"))
+        assertFalse(filtered.wantsText("gone"))
+        assertTrue(filtered.wantsText(signal))
+
+        val removed = filtered.withoutApp(signal)
+        assertEquals(mapOf("mail" to 2), removed.apps)
+        assertFalse(removed.wantsSender(signal))
+        assertFalse(removed.wantsText(signal))
+        assertEquals(setOf("gone"), removed.textFilters.keys + removed.people.keys)
+        assertTrue(removed.hands.isEmpty() && removed.patterns.isEmpty())
+        assertTrue(removed.ruleScopes.isEmpty() && removed.regexRules.isEmpty())
+        // Another app's settings stay.
+        assertEquals(setOf("mail"), removed.handsOff)
+        assertTrue(filtered.withoutApp("mail").handsOff.isEmpty())
+    }
+
+    @Test
     fun rulesMatchNamesBeforeWordsInTheText() {
         val rules = NotificationSettings(
             apps = mapOf("beer" to 11, "mail" to 1),
@@ -71,6 +99,21 @@ class NotificationHandsTest {
         // A mail account arrives as one of the names (the notification's account line).
         assertEquals(HandTarget(1, 1), rules.handsFor("mail", listOf("Someone", "work@example.org · Inbox")))
         assertEquals(HandTarget(1, 3), rules.handsFor("mail", listOf("Someone", "home@example.org")))
+    }
+
+    @Test
+    fun rulesAreTriedInTheOrderTheyAreListedNotTheOrderTheyWereAdded() {
+        // "Team" was added first and got a higher minute hand later; a restart reads the rules back by minute hand.
+        val added = NotificationSettings(
+            apps = mapOf("chat" to 2),
+            people = mapOf("chat" to mapOf("Team" to HandTarget(2, 5), "Anna" to HandTarget(2, 2))),
+        )
+        val reloaded = added.copy(people = mapOf("chat" to NotificationSettings.sorted(added.people.getValue("chat"))))
+        for (rules in listOf(added, reloaded)) {
+            assertEquals("Anna", rules.ruleFor("chat", listOf("Anna, Team")))
+            assertEquals("Anna", rules.ruleFor("chat", emptyList(), "Team: Anna is late"))
+            assertEquals(HandTarget(2, 2), rules.handsFor("chat", listOf("Anna, Team")))
+        }
     }
 
     @Test

@@ -80,13 +80,15 @@ data class WatchProfile(
     val automatic: Boolean get() = days != 0 || place != null
 
     /**
-     * True when every rule that is set holds. An overnight window (end < start) belongs to the day it starts on.
+     * True when every rule that is set holds. An overnight window (end before start) belongs to the day it starts
+     * on. The same start and end are 24 hours from the start: the two time pickers have no other way to say "the
+     * whole day", and a window that never holds is of no use.
      * [here] is the phone's last known position, if any; a place rule never matches without it.
      */
     fun matches(minuteOfDay: Int, isoDayOfWeek: Int, here: Pair<Double, Double>?): Boolean {
         if (!automatic) return false
         if (days != 0) {
-            val overnight = endMinute < startMinute
+            val overnight = endMinute <= startMinute
             val startDay = if (overnight && minuteOfDay < endMinute) {
                 if (isoDayOfWeek == 1) 7 else isoDayOfWeek - 1
             } else {

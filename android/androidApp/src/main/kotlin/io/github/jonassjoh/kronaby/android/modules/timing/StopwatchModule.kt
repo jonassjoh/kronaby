@@ -58,6 +58,9 @@ class StopwatchModule(
     private var seconds by mutableStateOf(DEFAULT_SHOW_SECONDS)
     private var live by mutableStateOf(false)
     private val display = ModuleTask(environment.scope, environment.changed)
+
+    // While the live display runs, its own write keeps the dial busy for part of every second.
+    private var liveShowing = false
     override val working get() = display.active
 
     override fun load(store: WatchActionStore?) {
@@ -72,7 +75,14 @@ class StopwatchModule(
     }
 
     override fun onEvent(event: WatchButtonEvent, assignment: ActionAssignment?) {
-        if (environment.busy() || environment.disconnecting() || trigger?.requested(event, assignment) != true) return
+        // The stop press must not be dropped for the live display's own write. Busy for another reason drops it as
+        // before.
+        val ownWrite = liveShowing && dials.working
+        if ((environment.busy() && !ownWrite) || environment.disconnecting() ||
+            trigger?.requested(event, assignment) != true
+        ) {
+            return
+        }
         val session = target ?: return
         var result: Long? = null
         var toggled = false
@@ -85,11 +95,13 @@ class StopwatchModule(
         val elapsed = result
         if (elapsed != null) lastResult = elapsed
         environment.scope.launch {
-            if (elapsed != null) display.cleanup()
+            // Also at a start in live mode: while the result of the run before is on the hands, the live display
+            // cannot begin.
+            if (elapsed != null || live) display.cleanup()
             sendWatchFeedback(session, if (elapsed == null) 1 else 2, eligible = { target === session }, failed = {})
             if (elapsed != null) {
                 show(session, elapsed)
-            } else if (live) {
+            } else if (live && stopwatch.running) {
                 showLive(session)
             }
         }
@@ -98,14 +110,18 @@ class StopwatchModule(
     /** Live: the hands follow the running time every second until the stopwatch stops. */
     private fun showLive(session: WatchSession) {
         display.start {
+            liveShowing = true
             try {
                 while (stopwatch.running) {
-                    if (!dials.showMainHands(durationHands(stopwatch.elapsed(SystemClock.elapsedRealtime())), action)) {
-                        break
+                    // A stop can now arrive during the write; cancelling a GATT write half way closes the link.
+                    val shown = withContext(NonCancellable) {
+                        dials.showMainHands(durationHands(stopwatch.elapsed(SystemClock.elapsedRealtime())), action)
                     }
+                    if (!shown) break
                     delay(LIVE_STEP_MILLIS)
                 }
             } finally {
+                liveShowing = false
                 withContext(NonCancellable) { if (target === session) dials.restore(action, cleanup = true) }
             }
         }
@@ -115,7 +131,12 @@ class StopwatchModule(
         display.start {
             displayTemporaryDial(
                 seconds,
-                show = { dials.showMainHands(durationHands(millis), action) },
+                show = {
+                    val displayed = dials.showMainHands(durationHands(millis), action)
+                    // Kept awake like other temporary results: a sleeping phone would leave the hands standing.
+                    if (displayed) dials.keepTemporaryDisplayAwake(action, seconds)
+                    displayed
+                },
                 restore = { if (target === session) dials.restore(action, cleanup = true) },
             )
         }

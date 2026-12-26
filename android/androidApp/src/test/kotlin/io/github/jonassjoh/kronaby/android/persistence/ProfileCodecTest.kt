@@ -15,6 +15,8 @@ import io.github.jonassjoh.kronaby.core.protocol.WatchGesture
 import io.github.jonassjoh.kronaby.core.schedules.WeeklyAlarm
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class ProfileCodecTest {
     private val light = ActionAssignment(ActionTrigger(WatchButton.TOP, WatchGesture.PRESS), WatchAction.FLASHLIGHT)
@@ -94,6 +96,26 @@ class ProfileCodecTest {
         // Written before watch profiles could hold them: the line ends after the pushers.
         val short = ProfileCodec.encodeWatch(listOf(office)).split('\t').dropLast(2).joinToString("\t")
         assertEquals(listOf(office.copy(face = null, alarms = null)), ProfileCodec.decodeWatch(short))
+    }
+
+    @Test
+    fun aNameWithAControlCharacterIsNotValid() {
+        assertTrue(ProfileCodec.validName("Night shift"))
+        listOf("Night\rshift", "Night\tshift", "Night\nshift", "Night\u0085shift").forEach { name ->
+            assertFalse(ProfileCodec.validName(name))
+        }
+    }
+
+    @Test
+    fun aCarriageReturnInANameDoesNotSplitTheProfile() {
+        // Such a name is refused when it is given; one that got in all the same must not cost the profile.
+        val profiles = listOf(ButtonProfile("Night\rshift", listOf(light)), ButtonProfile("Day", listOf(dice)))
+        assertEquals(listOf("Night shift", "Day"), ProfileCodec.decode(ProfileCodec.encode(profiles)).map { it.name })
+        val watch = listOf(WatchProfile("Night\rshift", mapOf(WatchButton.TOP to "Night\rshift")))
+        assertEquals(
+            listOf(WatchProfile("Night shift", mapOf(WatchButton.TOP to "Night shift"))),
+            ProfileCodec.decodeWatch(ProfileCodec.encodeWatch(watch)),
+        )
     }
 
     @Test

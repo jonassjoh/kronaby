@@ -30,7 +30,7 @@
         <item>Webhooks, IFTTT, MQTT und Home Assistant: nur an die eingegebenen Adressen.</item>
         <item>Notfall-Aktion: eine SMS mit deiner Position oder ein Anruf an die eingegebene Nummer.</item>
         <item>Anruf ablehnen: deine Antwort per SMS an den Anrufer.</item>
-        <item>Automation: Apps mit deinem Token können Befehle senden; die Aktion „Tasker / Intent“ zeigt Knopfdrücke allen Apps.</item>
+        <item>Automation: Apps mit deinem Token können Befehle senden; die Aktion „Tasker / Intent“ zeigt Knopfdrücke allen Apps oder nur der gewählten Empfänger-App.</item>
         <item>Beim Öffnen eines gespeicherten Orts geht seine Position an deine Karten-App.</item>
     </string-array>
     <string name="privacy_diagnostics_title">Diagnose und Teilen</string>

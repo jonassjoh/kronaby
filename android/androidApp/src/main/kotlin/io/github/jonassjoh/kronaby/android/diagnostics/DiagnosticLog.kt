@@ -7,7 +7,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
@@ -49,7 +51,8 @@ internal object DiagnosticLogSettingsStore {
 /**
  * The diagnostic log of one watch slot. Lines carry their time in front. With [DiagnosticLogSettings.keepDay]
  * every line is appended to [file] and the file is read back at the start; lines older than a day are dropped.
- * File work runs on [io], one task after the other, so a log call never waits for storage.
+ * File work runs on [io], one task after the other, so a log call never waits for storage. That includes reading
+ * the file back: the main thread creates the log at every start of the process, and a day log is several megabytes.
  */
 internal class DiagnosticLog(
     private val file: File,
@@ -66,19 +69,35 @@ internal class DiagnosticLog(
     // Lines in the file, counted here so the file is rewritten only when dropped lines pile up in it.
     private var storedLines = 0
     private var storing = false
+    private var closed = false
+
+    // Open until the lines saved by the last run are read back; lines logged meanwhile are held in memory only.
+    private val savedLinesRead = CountDownLatch(1)
 
     // Time of the oldest line in the file; the file is rewritten once that is well past a day.
     private var storedSince: Instant? = null
-    private var discarded = false
 
     init {
         if (settings().keepDay) {
-            synchronized(entries) {
-                load()
-                trim(keepDay = true, now())
-                rewrite()
+            io.execute {
+                try {
+                    val saved = load()
+                    synchronized(entries) {
+                        // A slot removed while its file was read keeps nothing; its writer takes no more tasks.
+                        if (closed) return@synchronized
+                        // Whatever was logged since the start is newer than every saved line.
+                        entries.addAll(0, saved)
+                        // The setting may have changed while the file was read.
+                        val keepDay = settings().keepDay
+                        trim(keepDay, now())
+                        if (keepDay) rewrite() else io.execute { file.delete() }
+                    }
+                } finally {
+                    savedLinesRead.countDown()
+                }
             }
         } else {
+            savedLinesRead.countDown()
             io.execute { file.delete() }
         }
     }
@@ -90,7 +109,7 @@ internal class DiagnosticLog(
         val time = now()
         val entry = Entry(time, "$time $message")
         synchronized(entries) {
-            if (discarded) return false
+            if (closed) return false
             entries.addLast(entry)
             trim(current.keepDay, time)
             if (current.keepDay && storing) {
@@ -106,9 +125,13 @@ internal class DiagnosticLog(
         return true
     }
 
-    fun snapshot(): List<String> = synchronized(entries) {
-        trim(settings().keepDay, now())
-        entries.map { it.line }
+    /** Every line held, oldest first. Waits for the saved lines, which belong in front of the ones logged since. */
+    fun snapshot(): List<String> {
+        savedLinesRead.await()
+        return synchronized(entries) {
+            trim(settings().keepDay, now())
+            entries.map { it.line }
+        }
     }
 
     /** The settings changed: the lines held are saved from now on, or the saved file is removed. */
@@ -116,7 +139,7 @@ internal class DiagnosticLog(
         val keepDay = settings().keepDay
         synchronized(entries) {
             // A removed slot's log must not write its file again; a new slot may have taken its number.
-            if (discarded) return
+            if (closed) return
             trim(keepDay, now())
             if (keepDay && !storing) {
                 rewrite()
@@ -128,6 +151,24 @@ internal class DiagnosticLog(
         }
     }
 
+    /** The watch slot is gone: no line is kept or written from now on, and the saved file is removed. */
+    fun close() {
+        synchronized(entries) {
+            if (closed) return
+            closed = true
+            storing = false
+            storedLines = 0
+            storedSince = null
+            entries.clear()
+            // Behind the writes still waiting, so none of them brings the file back.
+            io.execute {
+                file.delete()
+                File(file.path + ".new").delete()
+            }
+            (io as? ExecutorService)?.shutdown()
+        }
+    }
+
     private fun trim(keepDay: Boolean, time: Instant) {
         if (keepDay) {
             val oldest = time.minus(KEEP_DAY)
@@ -136,21 +177,6 @@ internal class DiagnosticLog(
             }
         } else {
             while (entries.size > SHORT_LINE_LIMIT) entries.removeFirst()
-        }
-    }
-
-    /** The slot is removed: nothing more is kept, and the saved file goes. */
-    fun discard() {
-        synchronized(entries) {
-            discarded = true
-            entries.clear()
-            storing = false
-            storedLines = 0
-            storedSince = null
-        }
-        io.execute {
-            file.delete()
-            File(file.path + ".new").delete()
         }
     }
 
@@ -173,14 +199,15 @@ internal class DiagnosticLog(
     }
 
     // A line that does not start with a time belongs to the message before it (a stack trace, for example).
-    private fun load() {
+    private fun load(): List<Entry> {
         val lines = runCatching { file.readLines() }.getOrDefault(emptyList())
+        val saved = ArrayList<Entry>()
         var time: Instant? = null
         val message = StringBuilder()
 
         fun flush() {
             val entryTime = time ?: return
-            entries.addLast(Entry(entryTime, message.toString()))
+            saved.add(Entry(entryTime, message.toString()))
         }
         for (line in lines) {
             val lineTime = runCatching { Instant.parse(line.substringBefore(' ')) }.getOrNull()
@@ -194,6 +221,7 @@ internal class DiagnosticLog(
             }
         }
         flush()
+        return saved
     }
 
     companion object {

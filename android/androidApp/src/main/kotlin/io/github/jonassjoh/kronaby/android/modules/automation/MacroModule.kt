@@ -26,6 +26,7 @@ import io.github.jonassjoh.kronaby.core.protocol.WatchButtonEvent
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** One gesture runs several actions in a row, with a pause between them. No Tasker needed. */
 class MacroModule(private val environment: ModuleEnvironment, override val action: WatchAction = WatchAction.MACRO) :
@@ -56,11 +57,20 @@ class MacroModule(private val environment: ModuleEnvironment, override val actio
         if (!accepted) return
         job = environment.scope.launch {
             steps.forEachIndexed { index, step ->
-                if (index > 0) delay(pause * MILLIS_PER_SECOND)
+                if (index > 0) {
+                    delay(pause * MILLIS_PER_SECOND)
+                    // Most actions drop a press while the watch is busy, as it is with the hands or pulses of the
+                    // step before. The step is run in any case, as before; the module decides.
+                    if (!idleInTime()) environment.log("Macro step ${step.name}: watch still busy")
+                }
                 if (!environment.runAction(step)) environment.log("Macro step ${step.name} skipped")
             }
         }
     }
+
+    private suspend fun idleInTime(): Boolean = withTimeoutOrNull(BUSY_WAIT_MILLIS) {
+        while (environment.busy()) delay(BUSY_POLL_MILLIS)
+    } != null
 
     override fun deactivate() {
         job?.cancel()
@@ -123,5 +133,7 @@ class MacroModule(private val environment: ModuleEnvironment, override val actio
         val PAUSES = 0..10
         const val MAX_STEPS = 10
         const val MILLIS_PER_SECOND = 1000L
+        const val BUSY_WAIT_MILLIS = 10_000L
+        const val BUSY_POLL_MILLIS = 100L
     }
 }

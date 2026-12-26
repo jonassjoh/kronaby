@@ -106,11 +106,13 @@ class ModuleEnvironment(
     // Pause notifications: whether forwarding is paused, and a pause for so many minutes (null ends it).
     val notificationsPaused: () -> Boolean = { false },
     val pauseNotifications: (Int?) -> Unit = {},
+    // Like report, for a message that must stay out of the log.
+    val show: (String) -> Unit = {},
 ) {
     fun withScope(scope: CoroutineScope): ModuleEnvironment = ModuleEnvironment(
         state, scope, busy, disconnecting, execute, changed, report, reportResource, log, failConnection, foreground,
         runAction, macroChoices, describeAction, phoneAlarmEnded, switchProfile, profiles, switchWatchProfile,
-        watchProfiles, notificationsPaused, pauseNotifications,
+        watchProfiles, notificationsPaused, pauseNotifications, show,
     )
 }
 

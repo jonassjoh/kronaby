@@ -118,6 +118,7 @@ class PressQueueTest {
             WatchAction.SNOOZE_ALARM,
             WatchAction.QUIET_CALL,
             WatchAction.DECLINE_CALL,
+            WatchAction.LOCATION_BOOKMARK,
         )
         for (action in urgent) {
             val fixture = Fixture(this)

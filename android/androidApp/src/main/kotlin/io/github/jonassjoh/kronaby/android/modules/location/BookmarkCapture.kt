@@ -15,7 +15,6 @@ internal class BookmarkCapture(
     /** App on screen, or location allowed in the background. */
     private val allowed: () -> Boolean,
     private val fetch: suspend () -> SavedPlace,
-    private val execute: (() -> Unit) -> Boolean,
     private val failed: () -> Unit,
 ) {
     private val mutablePlace = MutableStateFlow<SavedPlace?>(null)
@@ -61,12 +60,8 @@ internal class BookmarkCapture(
             try {
                 val value = fetch()
                 if (token != generation || store !== preferences || !allowed()) return@launch
-                execute {
-                    if (token == generation && store === preferences && allowed()) {
-                        preferences.edit(durable = true) { it.string(KEY, value.encode()) }
-                        mutablePlace.value = value
-                    }
-                }
+                preferences.edit(durable = true) { it.string(KEY, value.encode()) }
+                mutablePlace.value = value
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

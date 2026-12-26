@@ -1,6 +1,7 @@
 package io.github.jonassjoh.kronaby.android.modules.tally
 
 import android.content.SharedPreferences
+import io.github.jonassjoh.kronaby.android.R
 import io.github.jonassjoh.kronaby.android.app.LabState
 import io.github.jonassjoh.kronaby.android.modules.ModuleEnvironment
 import io.github.jonassjoh.kronaby.android.persistence.WatchActionStore
@@ -91,11 +92,61 @@ class TallyModuleLifecycleTest {
         }
     }
 
+    @Test
+    fun aDisplayTakenBySomethingElseKeepsTheCounterOffWithoutFailingTheConnection() = runBlocking {
+        withTimeout(5000) {
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            try {
+                val fixture = Fixture(scope)
+                fixture.connect()
+                fixture.display.available = false
+                assertTrue(fixture.module.start())
+                while (fixture.module.active) yield()
+                assertFalse(fixture.module.state.value.restoreRequired)
+                assertEquals(false, fixture.preferences.values["display.restore_time"])
+                assertEquals(listOf(R.string.save_blocked_busy), fixture.reported)
+                assertFalse(fixture.failed.isCompleted)
+                assertFalse(fixture.display.restoring.isCompleted)
+
+                // Free again: the next start shows the counter.
+                fixture.display.available = true
+                assertTrue(fixture.module.start())
+                fixture.display.shown.await()
+                assertTrue(fixture.module.active)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun aCounterThatCanNoLongerBeShownFailsTheConnectionAndKeepsTheRecoveryMarker() = runBlocking {
+        withTimeout(5000) {
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            try {
+                val fixture = Fixture(scope)
+                fixture.connect()
+                assertTrue(fixture.module.start())
+                fixture.display.shown.await()
+                while (!fixture.module.state.value.restoreRequired) yield()
+                fixture.display.available = false
+                fixture.module.adjust(1)
+                fixture.failed.await()
+                assertEquals(listOf(R.string.tally_display_failed), fixture.reported)
+                assertEquals(true, fixture.preferences.values["display.restore_time"])
+                assertFalse(fixture.module.active)
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
     private class Fixture(scope: CoroutineScope) {
         val host = MutableStateFlow(LabState(connection = SessionState.READY))
         val display = Display()
         val preferences = Preferences()
         val failed = CompletableDeferred<Unit>()
+        val reported = mutableListOf<Int>()
         val environment: ModuleEnvironment = ModuleEnvironment(
             state = host,
             scope = scope,
@@ -111,7 +162,7 @@ class TallyModuleLifecycleTest {
             },
             changed = { host.value = host.value.copy(activeAction = module.action.takeIf { module.active }) },
             report = {},
-            reportResource = {},
+            reportResource = { reported += it },
             log = {},
             failConnection = { failed.complete(Unit) },
         )
@@ -130,9 +181,11 @@ class TallyModuleLifecycleTest {
         val restoring = CompletableDeferred<Unit>()
         val finish = CompletableDeferred<Unit>()
         var succeeds = true
+        var available = true
         override val mainDialWritable = true
 
         override suspend fun showMainHands(hands: HandAngles, owner: WatchAction): Boolean {
+            if (!available) return false
             shown.complete(Unit)
             return true
         }

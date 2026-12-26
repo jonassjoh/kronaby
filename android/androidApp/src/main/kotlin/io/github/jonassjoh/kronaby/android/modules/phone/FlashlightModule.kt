@@ -14,6 +14,7 @@ import io.github.jonassjoh.kronaby.core.actions.WatchAction
 import io.github.jonassjoh.kronaby.core.actions.WatchFeature
 import io.github.jonassjoh.kronaby.core.connection.WatchSession
 import io.github.jonassjoh.kronaby.core.protocol.WatchButtonEvent
+import kotlinx.coroutines.Job
 
 /** The phone's flashlight on/off. No permission needed for the torch. */
 class FlashlightModule(
@@ -41,6 +42,10 @@ class FlashlightModule(
 
     init {
         runCatching { cameras.registerTorchCallback(callback, Handler(Looper.getMainLooper())) }
+        // A removed copy's scope is cancelled; without this the camera service keeps the copy for the app's lifetime.
+        environment.scope.coroutineContext[Job]?.invokeOnCompletion {
+            runCatching { cameras.unregisterTorchCallback(callback) }
+        }
     }
 
     override fun bind(session: WatchSession) {

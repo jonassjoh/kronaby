@@ -8,6 +8,8 @@
     <string name="saved_watches_save">Speichern</string>
     <string name="saved_watches_cancel">Abbrechen</string>
     <string name="saved_watches_forget_body">Diese Uhr aus der Liste entfernen? Ihre Einstellungen bleiben auf dem Handy.</string>
+    <string name="saved_watches_forget_blocked">Zuerst %1$s trennen.</string>
+    <string name="saved_watches_forget_failed">Die Uhr ließ sich gerade nicht entfernen. Erneut versuchen.</string>
     <string name="saved_watches_save_failed">Uhrenliste konnte nicht gespeichert werden. Bitte erneut versuchen.</string>
     <string name="saved_watches_load_failed">Die Einstellungen der Uhr ließen sich nicht öffnen. Erneut auswählen.</string>
     <string name="saved_watches_manage">Verwalten</string>

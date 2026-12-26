@@ -21,6 +21,18 @@ class SchedulePreferences(private val store: ModulePreferences) {
         store.edit(durable = true) { it.boolean(setting.key, managed) }
     }
 
+    /**
+     * Leaves the alarms to another app, which also ends the copying of the phone's alarm. With [removing], slot 8
+     * stays the phone's until its copy is removed.
+     */
+    fun releaseAlarms(removing: Boolean) {
+        store.edit(durable = true) {
+            it.boolean(ManagedSchedule.ALARMS.key, false)
+            it.boolean(ALARM_MIRROR, false)
+            it.boolean(ALARM_MIRROR_REMOVING, removing)
+        }
+    }
+
     fun alarms(): List<WeeklyAlarm>? =
         AlarmScheduleCodec.decode(store.string(ALARMS, if (alarmsConfigured()) "" else "1;"))
     fun alarmsConfigured(): Boolean = store.boolean(ALARM_CONFIGURED)

@@ -4,6 +4,7 @@ import io.github.jonassjoh.kronaby.core.dial.DialContent
 import io.github.jonassjoh.kronaby.core.dial.DialInput
 import io.github.jonassjoh.kronaby.core.dial.DialSettings
 import io.github.jonassjoh.kronaby.core.dial.HandAngles
+import io.github.jonassjoh.kronaby.core.dial.SunDialFeature
 import io.github.jonassjoh.kronaby.core.dial.TemperatureDialFeature
 import io.github.jonassjoh.kronaby.core.dial.TemperatureScale
 import io.github.jonassjoh.kronaby.core.dial.TimeDialFeature
@@ -35,5 +36,15 @@ class ApexDialScalesTest {
             HandAngles(195, 180),
             feature.render(settings.copy(twentyFourHour = false), DialInput(hour = 18, minute = 30)),
         )
+    }
+
+    @Test
+    fun sunTimeOnATwentyFourHourOnlySubdialTurnsOncePerDay() {
+        val sunset = DialInput(sunHour = 20, sunMinute = 40)
+        val settings = DialSettings(content = DialContent.SUN)
+        assertEquals(HandAngles(310, 310), SunDialFeature().render(settings, sunset.copy(twentyFourHourOnly = true)))
+        assertEquals(HandAngles(260, 240), SunDialFeature().render(settings, sunset))
+        // A flag left from another content does not change a twelve-hour dial.
+        assertEquals(HandAngles(260, 240), SunDialFeature().render(settings.copy(twentyFourHour = true), sunset))
     }
 }

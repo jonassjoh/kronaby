@@ -52,6 +52,28 @@ internal fun savedWatchStatus(watch: SavedWatch, state: LabState): String =
         stringResource(R.string.state_disconnected)
     }
 
+/** What confirming Forget does for a saved watch, given the link of its watch slot. */
+internal enum class ForgetStep {
+    /** Nothing holds the link. */
+    NOW,
+
+    /** The watch holds the link itself: it is disconnected, then forgotten. */
+    AFTER_DISCONNECT,
+
+    /** Another watch holds the link. That one is never disconnected for this; the user is asked to. */
+    OTHER_WATCH_CONNECTED,
+
+    /** The link is still being closed for another watch. */
+    BUSY,
+}
+
+internal fun forgetStep(selected: Boolean, connection: SessionState, busy: Boolean): ForgetStep = when {
+    connection == SessionState.DISCONNECTED && !busy -> ForgetStep.NOW
+    selected -> ForgetStep.AFTER_DISCONNECT
+    connection != SessionState.DISCONNECTED -> ForgetStep.OTHER_WATCH_CONNECTED
+    else -> ForgetStep.BUSY
+}
+
 /** One saved watch: its connection, what it reports, and rename/forget. */
 @Composable
 internal fun WatchDetailScreen(
@@ -70,6 +92,18 @@ internal fun WatchDetailScreen(
     var name by rememberSaveable { mutableStateOf("") }
     var forgetting by rememberSaveable { mutableStateOf(false) }
     var forgetPending by rememberSaveable { mutableStateOf(false) }
+    val forgetStep = forgetStep(selected, state.connection, state.busy)
+    val linkHolder = state.savedWatches.firstOrNull { it.address == state.selectedWatchAddress }
+    val forgetRefusal = when (forgetStep) {
+        ForgetStep.NOW, ForgetStep.AFTER_DISCONNECT -> null
+
+        // A watch that connects for the first time is not saved yet and has no name to show.
+        ForgetStep.OTHER_WATCH_CONNECTED -> linkHolder?.let {
+            stringResource(R.string.saved_watches_forget_blocked, savedWatchName(it))
+        } ?: stringResource(R.string.saved_watches_forget_failed)
+
+        ForgetStep.BUSY -> stringResource(R.string.saved_watches_forget_failed)
+    }
 
     PageTitle(savedWatchName(watch))
     Text(savedWatchStatus(watch, state), style = MaterialTheme.typography.titleMedium)
@@ -108,7 +142,13 @@ internal fun WatchDetailScreen(
             name = watch.name
             renaming = true
         }, trailing = { CompanionIcon(CompanionSymbol.CHEVRON_DOWN) })
-        CompanionRow(stringResource(R.string.forget_watch), onClick = { forgetting = true })
+        CompanionRow(stringResource(R.string.forget_watch), onClick = {
+            if (forgetRefusal == null) {
+                forgetting = true
+            } else {
+                Toast.makeText(context, forgetRefusal, Toast.LENGTH_LONG).show()
+            }
+        })
     }
 
     // Forgetting a connected watch disconnects first; the actual forget waits until the link is closed.
@@ -122,6 +162,8 @@ internal fun WatchDetailScreen(
                 if (model.state.value.savedWatches.isEmpty() && app.removeSlot(model.slot)) {
                     (context as? android.app.Activity)?.recreate()
                 }
+            } else {
+                Toast.makeText(context, R.string.saved_watches_forget_failed, Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -160,8 +202,13 @@ internal fun WatchDetailScreen(
             confirmButton = {
                 TextButton(onClick = {
                     forgetting = false
-                    if (!idle && selected) model.disconnect()
-                    forgetPending = true
+                    if (forgetRefusal != null) {
+                        // The link was taken while the question was open.
+                        Toast.makeText(context, forgetRefusal, Toast.LENGTH_LONG).show()
+                    } else {
+                        if (forgetStep == ForgetStep.AFTER_DISCONNECT) model.disconnect()
+                        forgetPending = true
+                    }
                 }) { Text(stringResource(R.string.forget_watch)) }
             },
             dismissButton = {

@@ -27,6 +27,21 @@ class WatchProfileTest {
     }
 
     @Test
+    fun theSameStartAndEndAreTwentyFourHoursFromTheStart() {
+        val weekend = WatchProfile("Weekend", days = 0b11000000, startMinute = 0, endMinute = 0)
+        assertTrue(weekend.matches(0, 6, null))
+        assertTrue(weekend.matches(23 * 60 + 59, 7, null))
+        assertFalse(weekend.matches(0, 1, null))
+        assertFalse(weekend.matches(12 * 60, 5, null))
+        // From 08:00 on Saturday to 08:00 on Sunday.
+        val saturday = WatchProfile("Saturday", days = 0b01000000, startMinute = 8 * 60, endMinute = 8 * 60)
+        assertFalse(saturday.matches(7 * 60 + 59, 6, null))
+        assertTrue(saturday.matches(8 * 60, 6, null))
+        assertTrue(saturday.matches(7 * 60 + 59, 7, null))
+        assertFalse(saturday.matches(8 * 60, 7, null))
+    }
+
+    @Test
     fun placesNeedAPositionInsideTheRadius() {
         assertTrue(home.matches(0, 3, 49.631 to 8.361))
         assertFalse(home.matches(0, 3, 49.70 to 8.36))

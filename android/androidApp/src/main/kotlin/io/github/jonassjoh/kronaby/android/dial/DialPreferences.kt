@@ -114,10 +114,24 @@ internal class DialPreferences(private val store: ModulePreferences) {
         write = ModuleConfiguration { writer -> writer.string(SHOWN, ShownFaceCodec.encode(value)) },
     )
 
+    /**
+     * Whether a temporary face or main hands of this app may be on the watch without their restore. Saved durably
+     * before such a display's first write, like the tally's marker; cleared lazily, which at worst repeats a restore.
+     */
+    fun displayPending(): Boolean = store.boolean(DISPLAY_PENDING)
+
+    fun saveDisplayPending(pending: Boolean) = store.edit(
+        durable = pending,
+        write = ModuleConfiguration { writer -> writer.boolean(DISPLAY_PENDING, pending) },
+    )
+
     private companion object {
         const val ACCESS = "dial.access"
         const val MODE = "dial.mode"
         const val LEGACY_CONTROLLED = "dial.controlled"
         const val SHOWN = "dial.shown"
+
+        // Under the shown face's key: it describes this watch, so copying another watch's settings keeps it too.
+        const val DISPLAY_PENDING = "dial.shown.pending"
     }
 }

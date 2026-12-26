@@ -83,7 +83,12 @@ object MessagePack {
 
         private fun text(length: Int): String {
             val start = take(length)
-            return bytes.decodeToString(start, start + length, throwOnInvalidSequence = true)
+            return try {
+                bytes.decodeToString(start, start + length, throwOnInvalidSequence = true)
+            } catch (_: CharacterCodingException) {
+                // Callers take an IllegalArgumentException for a malformed packet; this one is none by itself.
+                throw IllegalArgumentException("Invalid UTF-8 in MessagePack string")
+            }
         }
 
         private fun array(length: Int, depth: Int): List<Any?> {

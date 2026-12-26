@@ -55,8 +55,8 @@ object WatchProtocol {
 
     /**
      * One triple per remote slot (main, small dial 1, small dial 2): minutes a value stays shown after it was
-     * written, then the hour and minute hand positions shown instead. From the official app (12.15.2,
-     * `RemoteComplicationBehaviour`, `WatchIO.REMOTE_DATA_CONFIG_*`), which sends `[120, 0, 0]` for temperature.
+     * written, then the hour and minute hand positions shown instead. The official app (12.15.2) sends
+     * `[120, 0, 0]` for temperature.
      * A watch that never got it reports zeros; the Apex then drops a value to 0 seconds after showing it.
      */
     fun remoteDataConfig(commandId: Int, slots: Int): ByteArray {

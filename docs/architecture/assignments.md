@@ -4,6 +4,10 @@ A trigger is `(button, gesture)` ([gestures](../protocol.md#button-events)); an 
 
 - Long press release isn't offered (it continues a long press).
 - A module can have several triggers; a trigger belongs to one module. Duplicates are rejected with a toast.
+- The buttons can change under an open action page (a profile switch by Test now, a pusher or a rule). Once the action
+  is no longer on the gesture the page was opened with, that gesture counts as a new, unsaved choice: Save puts the
+  action on it in the buttons as they are now, or is refused with the toast when another action has it; Test now and,
+  for an original, Remove are offered again after saving.
 - Matching is exact. Long-press volume repeats until release of the same button.
 - An active mode (tally) gets every event first, including its exit gesture.
 - Unassigned removes only that binding; module, settings, other triggers and state stay.

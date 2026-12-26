@@ -33,6 +33,7 @@ import io.github.jonassjoh.kronaby.core.actions.ActionAssignment
 import io.github.jonassjoh.kronaby.core.actions.PhoneActionFeature
 import io.github.jonassjoh.kronaby.core.actions.WatchAction
 import io.github.jonassjoh.kronaby.core.actions.WatchFeature
+import io.github.jonassjoh.kronaby.core.connection.SessionState
 import io.github.jonassjoh.kronaby.core.connection.WatchSession
 import io.github.jonassjoh.kronaby.core.protocol.WatchButtonEvent
 import java.time.Instant
@@ -57,15 +58,6 @@ class LocationBookmarkModule(
         environment.scope,
         canCapture,
         location::fetch,
-        { effect ->
-            if (environment.busy() ||
-                environment.disconnecting()
-            ) {
-                false
-            } else {
-                environment.execute(action, effect)
-            }
-        },
         { environment.report(context.getString(R.string.bookmark_failed)) },
     )
     override val working get() = capture.working
@@ -82,12 +74,16 @@ class LocationBookmarkModule(
     }
 
     private fun request() {
-        if (environment.busy() || environment.disconnecting() || working) return
+        // Not through environment.busy or execute: the place is found and kept on the phone, so a watch busy with a
+        // notification must not cost the press. A ready watch and an enabled action are still needed.
+        val host = environment.state.value
+        if (host.connection != SessionState.READY || !host.moduleEnablement.isEnabled(action)) return
+        if (environment.disconnecting() || working) return
         if (!canCapture() || !location.permitted()) {
             environment.report(context.getString(R.string.bookmark_access))
             return
         }
-        environment.execute(action) { capture.capture() }
+        capture.capture()
     }
 
     private fun open(intent: Intent) {

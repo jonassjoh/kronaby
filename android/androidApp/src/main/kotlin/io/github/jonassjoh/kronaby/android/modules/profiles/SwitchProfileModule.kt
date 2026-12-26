@@ -108,6 +108,8 @@ class SwitchProfileModule(
             try {
                 var next = confirmations.tryReceive().getOrNull()
                 while (next != null && dials.showMainHands(next, action)) {
+                    // Kept awake like other temporary results: a sleeping phone would leave the hands standing.
+                    dials.keepTemporaryDisplayAwake(action, seconds)
                     next = withTimeoutOrNull(seconds * MILLIS_PER_SECOND) { confirmations.receive() }
                 }
             } finally {

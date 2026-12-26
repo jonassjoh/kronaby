@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.Location
 import android.location.LocationManager
 import android.os.CancellationSignal
 import android.os.SystemClock
@@ -20,12 +21,15 @@ internal class AndroidBookmarkLocation(private val context: Context) {
         granted(Manifest.permission.ACCESS_FINE_LOCATION)
 
     /** Last known position without waiting for a fix (profile switching by place). */
+    fun lastKnown(): Pair<Double, Double>? = newestCached()?.let { it.latitude to it.longitude }
+
+    /** The newest cached fix, of any age: a caller that sends it on has to say how old it is. */
     @SuppressLint("MissingPermission") // Checked first.
-    fun lastKnown(): Pair<Double, Double>? {
+    fun newestCached(): Location? {
         if (!permitted()) return null
         val manager = context.getSystemService(LocationManager::class.java) ?: return null
         return manager.getProviders(true).mapNotNull { runCatching { manager.getLastKnownLocation(it) }.getOrNull() }
-            .maxByOrNull { it.time }?.let { it.latitude to it.longitude }
+            .maxByOrNull { it.time }
     }
 
     /** "Allow all the time": lets the lost-watch capture run while the app is closed. */

@@ -34,8 +34,8 @@ class DialWriter(private val watch: WatchCommandClient, private val writableFace
 
     suspend fun returnToTime(): Boolean {
         reset()
-        if (writable < 1) return false
-        check(watch.hasCommand(WatchCommand.DEFAULT_COMPLICATIONS))
+        // Without `comp_def` this app never changed the main dial (showMain needs it too): nothing to put back.
+        if (writable < 1 || !watch.hasCommand(WatchCommand.DEFAULT_COMPLICATIONS)) return false
         watch.send(WatchCommand.DEFAULT_COMPLICATIONS, WatchProtocol::normalTimeDisplay)
         return true
     }

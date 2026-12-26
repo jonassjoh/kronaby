@@ -84,6 +84,19 @@ class ModuleCopiesTest {
     }
 
     @Test
+    fun aNumberAMacroStillListsIsNotGivenToANewCopy() {
+        val store = WatchActionStore(TestPreferences().instance)
+        val second = store.addCopy(WatchAction.WEBHOOK)
+        val third = store.addCopy(WatchAction.WEBHOOK)
+        store.removeCopy(second)
+        val created = store.addCopy(WatchAction.WEBHOOK, reserved = listOf(second))
+        assertEquals(4, created.number)
+        assertEquals(listOf(third, created), store.copies())
+        // Another type's reservation does not matter, and once no macro lists the number it is free again.
+        assertEquals(second, store.addCopy(WatchAction.WEBHOOK, reserved = listOf(WatchAction.MQTT.instance(2))))
+    }
+
+    @Test
     fun aRemovedCopyComesBackWithItsSettingsUnderItsOldIdentity() {
         val store = WatchActionStore(TestPreferences().instance)
         val first = store.addCopy(WatchAction.WEBHOOK)

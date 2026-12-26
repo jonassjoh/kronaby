@@ -10,6 +10,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import io.github.jonassjoh.kronaby.android.R
+import io.github.jonassjoh.kronaby.android.alarm.WakeAlarm
 import io.github.jonassjoh.kronaby.android.dial.DialController
 import io.github.jonassjoh.kronaby.android.modules.ModuleEditor
 import io.github.jonassjoh.kronaby.android.modules.ModuleEnvironment
@@ -32,6 +33,7 @@ import io.github.jonassjoh.kronaby.core.actions.WatchAction
 import io.github.jonassjoh.kronaby.core.actions.WatchFeature
 import io.github.jonassjoh.kronaby.core.actions.displayTemporaryDial
 import io.github.jonassjoh.kronaby.core.actions.durationHands
+import io.github.jonassjoh.kronaby.core.connection.SessionState
 import io.github.jonassjoh.kronaby.core.connection.WatchSession
 import io.github.jonassjoh.kronaby.core.protocol.WatchButtonEvent
 import kotlinx.coroutines.Job
@@ -63,6 +65,9 @@ class TimerModule(
     private var pressAction by mutableStateOf(TimerPressAction.SHOW_REMAINING)
     private var live by mutableStateOf(false)
     private val display = ModuleTask(environment.scope, environment.changed)
+
+    // While the live display runs, its own write keeps the dial busy for part of every second.
+    private var liveShowing = false
     override val working get() = display.active
 
     override fun load(store: WatchActionStore?) {
@@ -80,7 +85,14 @@ class TimerModule(
     }
 
     override fun onEvent(event: WatchButtonEvent, assignment: ActionAssignment?) {
-        if (environment.busy() || environment.disconnecting() || trigger?.requested(event, assignment) != true) return
+        // The cancel press must not be dropped for the live display's own write. Busy for another reason drops it as
+        // before.
+        val ownWrite = liveShowing && dials.working
+        if ((environment.busy() && !ownWrite) || environment.disconnecting() ||
+            trigger?.requested(event, assignment) != true
+        ) {
+            return
+        }
         val session = target ?: return
         var accepted = false
         environment.execute(action) { accepted = true }
@@ -89,7 +101,13 @@ class TimerModule(
         if (!countdown.running) {
             start(now)
             pulse(session, 1)
-            if (live) showLive(session)
+            if (live) {
+                environment.scope.launch {
+                    // While the hands are on their way back from the run before, the live display cannot begin.
+                    display.cleanup()
+                    if (countdown.running) showLive(session)
+                }
+            }
             return
         }
         if (live && display.active) {
@@ -114,12 +132,15 @@ class TimerModule(
         running = true
         countdownJob?.cancel()
         countdownJob = environment.scope.launch {
-            delay(duration)
+            // A plain delay stands still while the phone sleeps; the exact alarm, where allowed, ends the wait on time.
+            WakeAlarm.awaitEnd(context, now + duration, duration)
             countdown.cancel()
             running = false
             display.cleanup()
             val session = target
-            if (session == null || environment.disconnecting()) {
+            // The session object outlives its connection, so its state is asked: without this a timer that ended
+            // while the watch was away sent nothing and said nothing.
+            if (session == null || environment.disconnecting() || session.state.value != SessionState.READY) {
                 environment.report(context.getString(R.string.timer_done_disconnected))
                 return@launch
             }
@@ -140,13 +161,17 @@ class TimerModule(
     /** Live: the hands count down every second until the timer ends or is cancelled. */
     private fun showLive(session: WatchSession) {
         display.start {
+            liveShowing = true
             try {
                 while (countdown.running) {
                     val remaining = countdown.remaining(SystemClock.elapsedRealtime()) ?: break
-                    if (!dials.showMainHands(durationHands(remaining), action)) break
+                    // A cancel can now arrive during the write; cancelling a GATT write half way closes the link.
+                    val shown = withContext(NonCancellable) { dials.showMainHands(durationHands(remaining), action) }
+                    if (!shown) break
                     delay(LIVE_STEP_MILLIS)
                 }
             } finally {
+                liveShowing = false
                 withContext(NonCancellable) { if (target === session) dials.restore(action, cleanup = true) }
             }
         }
@@ -160,14 +185,21 @@ class TimerModule(
         display.start {
             displayTemporaryDial(
                 seconds,
-                show = { dials.showMainHands(durationHands(millis), action) },
+                show = {
+                    val displayed = dials.showMainHands(durationHands(millis), action)
+                    // Kept awake like other temporary results: a sleeping phone would leave the hands standing.
+                    if (displayed) dials.keepTemporaryDisplayAwake(action, seconds)
+                    displayed
+                },
                 restore = { if (target === session) dials.restore(action, cleanup = true) },
             )
         }
     }
 
     override fun deactivate() {
-        display.cancel()
+        // Disabled or removed: the countdown ends as well. An app-side disconnect also comes here and only takes
+        // the hands back; the timer runs on and reports a watch that is away at its end.
+        if (environment.disconnecting()) display.cancel() else cancelTimer()
     }
 
     override suspend fun cleanup() {

@@ -4,8 +4,10 @@ import io.github.jonassjoh.kronaby.core.connection.WatchCommandClient
 import io.github.jonassjoh.kronaby.core.dial.DialAccess
 import io.github.jonassjoh.kronaby.core.dial.DialWriter
 import io.github.jonassjoh.kronaby.core.dial.HandAngles
+import io.github.jonassjoh.kronaby.core.dial.displayWrite
 import io.github.jonassjoh.kronaby.core.protocol.MessagePack
 import io.github.jonassjoh.kronaby.core.protocol.WatchCommand
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -44,6 +46,23 @@ class DialWriterTest {
             DialWriter(watch) { 3 }.show(listOf(3), listOf(HandAngles(50, 50)), null)
         }
         assertEquals(listOf(WatchCommand.REMOTE_DATA), watch.commands)
+    }
+
+    @Test
+    fun aFailedDisplayWriteEndsTheConnectionAndIsReportedInsteadOfThrown() = runTest {
+        var failures = 0
+        val failing = DialWriter(Watch(fail = true)) { 3 }
+        assertFalse(displayWrite({ failures++ }) { failing.showMain(HandAngles(6, 6)) })
+        assertFalse(displayWrite({ failures++ }) { failing.returnToTime() })
+        assertEquals(2, failures)
+
+        // A write the lock prevented is no failure, and a stopped caller is not turned into one.
+        assertFalse(displayWrite({ failures++ }) { DialWriter(Watch()) { 0 }.showMain(HandAngles(6, 6)) })
+        assertTrue(displayWrite({ failures++ }) { DialWriter(Watch()) { 1 }.showMain(HandAngles(6, 6)) })
+        assertFailsWith<CancellationException> {
+            displayWrite({ failures++ }) { throw CancellationException("Display stopped") }
+        }
+        assertEquals(2, failures)
     }
 
     @Test

@@ -41,6 +41,8 @@ class AndroidWatchTransport(
     private val log: (String) -> Unit,
     // Someone is waiting for this connection (the app is open), so its setup may use the fast interval.
     private val awaited: () -> Boolean = { false },
+    // Bluetooth reported the link lost; called before the pending operation fails and before onDisconnected.
+    private val onLinkLost: () -> Unit = {},
 ) : WatchTransport {
     private var gatt: BluetoothGatt? = null
     private var pending: CompletableDeferred<ByteArray>? = null
@@ -69,6 +71,9 @@ class AndroidWatchTransport(
                 } else {
                     context.getString(R.string.transport_disconnected, status)
                 }
+                // Failing the pending operation resumes its caller at once, and that caller's error handling ends the
+                // session. An owner that counts losses of a ready connection has to look before that.
+                onLinkLost()
                 closeWithError(reason)
                 onDisconnected(reason, status)
             } else if (newState == BluetoothProfile.STATE_CONNECTED) {
@@ -113,7 +118,10 @@ class AndroidWatchTransport(
             characteristic: BluetoothGattCharacteristic,
             status: Int,
         ) {
-            if (Build.VERSION.SDK_INT < 33) onCharacteristicRead(client, characteristic, characteristic.value, status)
+            // Android sets the value only for a successful read, so after a failed first read it can still be null.
+            if (Build.VERSION.SDK_INT < 33) {
+                onCharacteristicRead(client, characteristic, characteristic.value ?: byteArrayOf(), status)
+            }
         }
 
         override fun onCharacteristicWrite(

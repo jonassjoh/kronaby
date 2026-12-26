@@ -41,6 +41,16 @@ class DialSessionTest {
     }
 
     @Test
+    fun capabilitiesWithATextThatIsNotUtf8LeaveConnectionReady() = runTest {
+        // {222: {1: <one-byte string ff>}}
+        val reply = listOf(0x81, 0xcc, 0xde, 0x81, 0x01, 0xa1, 0xff).map { it.toByte() }.toByteArray()
+        val session = WatchSession(Transport(reply)) {}
+        session.connect()
+        assertEquals(SessionState.READY, session.state.value)
+        assertEquals(DialCapabilities(), session.dialCapabilities)
+    }
+
+    @Test
     fun capabilityTransportFailureDisconnectsWithoutRetry() = runTest {
         val transport = Transport(null)
         val session = WatchSession(transport) {}

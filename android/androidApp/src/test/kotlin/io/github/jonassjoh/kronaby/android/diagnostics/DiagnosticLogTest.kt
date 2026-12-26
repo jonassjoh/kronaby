@@ -4,7 +4,11 @@ import java.io.File
 import java.nio.file.Files
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -109,12 +113,12 @@ class DiagnosticLogTest {
     }
 
     @Test
-    fun aDiscardedLogRemovesItsFileAndKeepsNothingMore() {
+    fun aClosedLogRemovesItsFileAndKeepsNothingMore() {
         settings = DiagnosticLogSettings(keepDay = true)
         val log = newLog()
         log.add("before")
         File(file.path + ".new").writeText("draft")
-        log.discard()
+        log.close()
 
         assertFalse(file.exists())
         assertFalse(File(file.path + ".new").exists())
@@ -124,11 +128,11 @@ class DiagnosticLogTest {
     }
 
     @Test
-    fun aDiscardedLogDoesNotWriteItsFileAgainWhenTheSettingsChange() {
+    fun aClosedLogDoesNotWriteItsFileAgainWhenTheSettingsChange() {
         settings = DiagnosticLogSettings(keepDay = true)
         val log = newLog()
         log.add("before")
-        log.discard()
+        log.close()
         settings = DiagnosticLogSettings()
         log.settingsChanged()
         file.writeText("a new slot's line\n")
@@ -169,5 +173,113 @@ class DiagnosticLogTest {
 
         assertFalse(old.exists())
         assertTrue(fresh.exists())
+    }
+
+    @Test
+    fun closingEndsTheWriterAfterTheLinesStillWaiting() {
+        settings = DiagnosticLogSettings(keepDay = true)
+        val writer = Executors.newSingleThreadExecutor()
+        val log = DiagnosticLog(file, { settings }, { time }, writer)
+        repeat(50) { log.add("line $it") }
+
+        log.close()
+        assertTrue(writer.awaitTermination(5, TimeUnit.SECONDS))
+        assertFalse(file.exists())
+        // A late line from the removed slot is dropped instead of reaching the ended writer.
+        assertFalse(log.add("late"))
+    }
+
+    @Test
+    fun aLogClosedWhileTheSavedDayIsReadKeepsNothing() {
+        settings = DiagnosticLogSettings(keepDay = true)
+        newLog().add("saved")
+        val pending = ArrayDeque<Runnable>()
+        val log = DiagnosticLog(file, { settings }, { time }, Executor { pending.addLast(it) })
+
+        log.close()
+        while (pending.isNotEmpty()) pending.removeFirst().run()
+
+        assertFalse(file.exists())
+        assertTrue(log.snapshot().isEmpty())
+    }
+
+    @Test
+    fun aLogClosedWhileTheSavedDayIsReadGivesItsEndedWriterNoTask() {
+        settings = DiagnosticLogSettings(keepDay = true)
+        newLog().add("saved")
+        val fileReadable = CountDownLatch(1)
+        val failures = java.util.concurrent.atomic.AtomicInteger()
+        val writer = Executors.newSingleThreadExecutor { task ->
+            Thread(task).apply { setUncaughtExceptionHandler { _, _ -> failures.incrementAndGet() } }
+        }
+        writer.execute { fileReadable.await() }
+        val log = DiagnosticLog(file, { settings }, { time }, writer)
+
+        log.close()
+        fileReadable.countDown()
+        assertTrue(writer.awaitTermination(5, TimeUnit.SECONDS))
+
+        assertEquals(0, failures.get())
+        assertFalse(file.exists())
+    }
+
+    @Test
+    fun linesLoggedWhileTheSavedDayIsReadComeAfterIt() {
+        settings = DiagnosticLogSettings(keepDay = true)
+        newLog().add("saved")
+        val pending = ArrayDeque<Runnable>()
+        val log = DiagnosticLog(file, { settings }, { time }, Executor { pending.addLast(it) })
+        time = time.plusSeconds(1)
+        log.add("early")
+        assertEquals(1, file.readLines().size)
+        while (pending.isNotEmpty()) pending.removeFirst().run()
+        time = time.plusSeconds(1)
+        log.add("late")
+        while (pending.isNotEmpty()) pending.removeFirst().run()
+
+        val lines = log.snapshot()
+        assertEquals(listOf("saved", "early", "late"), lines.map { it.substringAfter(' ') })
+        assertEquals(lines, file.readLines())
+    }
+
+    @Test
+    fun switchingToTheShortLogWhileTheSavedDayIsReadRemovesTheFile() {
+        settings = DiagnosticLogSettings(keepDay = true)
+        newLog().add("saved")
+        val pending = ArrayDeque<Runnable>()
+        val log = DiagnosticLog(file, { settings }, { time }, Executor { pending.addLast(it) })
+        settings = DiagnosticLogSettings()
+        log.settingsChanged()
+        log.add("early")
+        while (pending.isNotEmpty()) pending.removeFirst().run()
+
+        assertFalse(file.exists())
+        assertEquals(listOf("saved", "early"), log.snapshot().map { it.substringAfter(' ') })
+    }
+
+    @Test
+    fun aSnapshotWaitsForTheSavedDay() {
+        settings = DiagnosticLogSettings(keepDay = true)
+        newLog().add("saved")
+        val fileReadable = CountDownLatch(1)
+        val worker = Executors.newSingleThreadExecutor()
+        try {
+            val log = DiagnosticLog(file, { settings }, { time }) { task ->
+                worker.execute {
+                    fileReadable.await()
+                    task.run()
+                }
+            }
+            log.add("early")
+            thread {
+                Thread.sleep(100)
+                fileReadable.countDown()
+            }
+
+            assertEquals(listOf("saved", "early"), log.snapshot().map { it.substringAfter(' ') })
+        } finally {
+            fileReadable.countDown()
+            worker.shutdown()
+        }
     }
 }

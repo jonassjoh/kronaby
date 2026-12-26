@@ -30,7 +30,7 @@
         <item>Webhooks, IFTTT, MQTT and Home Assistant: only to the addresses you enter.</item>
         <item>Emergency action: an SMS with your position, or a call, to the number you enter.</item>
         <item>Decline call: your reply by SMS to the caller.</item>
-        <item>Automation: apps with your token can send commands; the Tasker / intent action shows button presses to all apps.</item>
+        <item>Automation: apps with your token can send commands; the Tasker / intent action shows button presses to all apps, or only to the receiving app you choose.</item>
         <item>Opening a saved place passes its position to your map app.</item>
     </string-array>
     <string name="privacy_diagnostics_title">Diagnostics and sharing</string>

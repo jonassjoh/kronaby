@@ -23,11 +23,12 @@ Origin and destination stops; allowed modes (commuter train, metro, tram/local t
 - `ModuleTask` owns the display until restore. Cancel, disable, failure and disconnect restore; after process kill, next connection does.
 - Loading frames finish before result/restore: interrupting one mid-write closed GATT and left hands at 00:00 on hardware.
 - Partial wake lock covers result and restore; see [connection](../architecture/connection.md#temporary-displays-and-cpu-sleep).
-- Diagnostics log duration and write/countdown/restore timing, no route data.
+- Diagnostics log duration, write/countdown/restore timing and how many departures were shown. No route data: line, stop and times appear on screen only.
 
 ## Network and data
 
 - Internet only; no key or location. Sends search text and stop IDs to SL. No caching or polling. HTTP failures never disconnect Bluetooth. Credits SL via Trafiklab.
+- A request ends after 30 s at the latest. Stop, disable and disconnect end it at once instead of waiting for the network.
 - [Journey-planner v2](https://www.trafiklab.se/api/other-apis/sl/journey-planner-2/) `/v2/stop-finder`, `/v2/trips`; [licence](https://www.trafiklab.se/api/other-apis/sl/licence/).
 - `TransitService` isolates the provider. Alternatives (ResRobot, Entur, Google Routes) need keys/billing or cover other regions.
 

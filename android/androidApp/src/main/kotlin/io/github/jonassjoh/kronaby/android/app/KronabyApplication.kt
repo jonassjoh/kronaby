@@ -16,13 +16,15 @@ class KronabyApplication : Application() {
      */
     val runtimes: List<WatchRuntime> get() = slots
 
-    private val slots: MutableList<WatchRuntime> by lazy {
-        slotIds().map(::createRuntime).toMutableList().also { list ->
+    private val createdSlots = lazy {
+        slotIds().map(::createRuntime).toMutableList().also { created ->
+            created.forEach { it.adoptSlotTitles() }
             // Logs of slots removed before they were deleted with the slot.
-            val ids = list.map { it.slot }.toSet()
+            val ids = created.map { it.slot }.toSet()
             thread(name = "diagnostic-log-cleanup", isDaemon = true) { DiagnosticLog.removeOrphans(filesDir, ids) }
         }
     }
+    private val slots: MutableList<WatchRuntime> by createdSlots
 
     /** The saved slot IDs, readable without creating the runtimes (the boot receiver decides with them). */
     fun slotIds(): List<Int> {
@@ -43,6 +45,12 @@ class KronabyApplication : Application() {
             val selected = slotPreferences.getInt(SELECTED, 0)
             return slots.firstOrNull { it.slot == selected } ?: slots.first()
         }
+
+    /**
+     * [watchRuntime], or null while no runtime exists yet. For callers that must not start the watches, such as
+     * a broadcast from another app that was turned away.
+     */
+    val startedWatchRuntime: WatchRuntime? get() = if (createdSlots.isInitialized()) watchRuntime else null
 
     private val wornWatch by lazy {
         WornWatch(
@@ -78,6 +86,7 @@ class KronabyApplication : Application() {
         moved = { wornWatch.moved(slot) },
         alarmWanted = { !alarmOnWornWatchOnly || worn(slot) },
         notificationsWanted = { !notificationsOnWornWatchOnly || worn(slot) },
+        otherRuntimes = { slots.filter { it.slot != slot } },
     )
 
     fun selectSlot(slot: Int) {
@@ -93,12 +102,15 @@ class KronabyApplication : Application() {
         return slot
     }
 
-    /** Removes a slot and its slot-level settings (saved watch list, titles). The watch's own settings stay. */
+    /**
+     * Removes a slot, ends its runtime and drops its slot-level data (saved watch list, log, battery warning level,
+     * titles from before they were kept per watch). The watch's own settings stay.
+     */
     fun removeSlot(slot: Int): Boolean {
         if (slots.size <= 1) return false
         val runtime = slots.firstOrNull { it.slot == slot } ?: return false
         runtime.disconnect()
-        runtime.discardLog()
+        runtime.close()
         slots.remove(runtime)
         persist()
         wornWatch.forget(slot)

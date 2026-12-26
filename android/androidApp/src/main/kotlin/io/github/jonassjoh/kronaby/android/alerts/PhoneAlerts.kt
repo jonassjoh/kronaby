@@ -152,6 +152,10 @@ class PhoneAlerts(
                 if (!enabled) batteryWarned = false
             }
         }
+        // The scope ends when the watch slot is removed.
+        scope.coroutineContext[Job]?.invokeOnCompletion {
+            if (batteryListening) runCatching { context.unregisterReceiver(batteryReceiver) }
+        }
         // Hourly chime: the watch pulses on every full hour; silent in the watch's quiet hours and in phone DND.
         scope.launch {
             settings.map { it.hourlyChime }.distinctUntilChanged().collectLatest { enabled ->
@@ -258,7 +262,7 @@ class PhoneAlerts(
      */
     fun watchBatteryReported(slot: Int, battery: WatchBattery) {
         val level = WatchBatteryAlert.level(battery) ?: return
-        val key = "watch_battery_alerted_$slot"
+        val key = watchBatteryKey(slot)
         val alerted = preferences.getString(key, null)?.let { name ->
             BatteryLevel.entries.firstOrNull { it.name == name }
         }
@@ -273,6 +277,11 @@ class PhoneAlerts(
         pulseWatch("Low watch battery", current.watchBatteryPulses, current.watchBatteryHands)
     }
 
+    /** The watch slot was removed: a later slot with that number starts without a level warned about. */
+    fun forgetWatchBattery(slot: Int) = preferences.edit().remove(watchBatteryKey(slot)).apply()
+
+    private fun watchBatteryKey(slot: Int) = "watch_battery_alerted_$slot"
+
     private fun batteryChanged(percent: Int, charging: Boolean) {
         val current = settings.value
         if (!current.lowBattery) return
@@ -280,7 +289,8 @@ class PhoneAlerts(
             batteryWarned = false
             return
         }
-        if (!batteryWarned && percent <= current.batteryThreshold) {
+        // Without a ready watch nothing pulses, so the warning stays due for the next battery report.
+        if (!batteryWarned && percent <= current.batteryThreshold && connected()) {
             batteryWarned = true
             pulseWatch("Low phone battery", LOW_BATTERY_PULSES, current.lowBatteryHands)
         }

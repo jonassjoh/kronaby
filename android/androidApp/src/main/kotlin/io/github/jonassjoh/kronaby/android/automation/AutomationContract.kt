@@ -9,6 +9,7 @@ object AutomationContract {
     const val EXTRA_BUTTON = "button"
     const val EXTRA_GESTURE = "gesture"
     const val EXTRA_COPY = "copy"
+    const val EXTRA_KEY = "key"
 
     // Incoming commands; extras are in core AutomationExtras. Every command needs the token.
     const val EXTRA_TOKEN = "token"

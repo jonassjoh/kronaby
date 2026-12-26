@@ -168,6 +168,8 @@ data class DialInput(
     // (1–7).
     val dayOfMonth: Int? = null,
     val weekdayNumber: Int? = null,
+    // The dial's printed scale only offers 0–24: a fact about the watch, not a saved setting.
+    val twentyFourHourOnly: Boolean = false,
 )
 
 fun clockHands(hour: Int, minute: Int): HandAngles {
@@ -214,8 +216,15 @@ class TemperatureDialFeature : DialFeature {
 class SunDialFeature : DialFeature {
     override val content = DialContent.SUN
     override val usesWeather = true
-    override fun render(settings: DialSettings, input: DialInput): HandAngles? =
-        input.sunHour?.let { hour -> input.sunMinute?.let { clockHands(hour, it) } }
+    override fun render(settings: DialSettings, input: DialInput): HandAngles? {
+        val hour = input.sunHour ?: return null
+        val minute = input.sunMinute ?: return null
+        // Only the dial's scale decides: this content has no 24-hour switch, and a saved flag can be left from
+        // another content.
+        if (!input.twentyFourHourOnly) return clockHands(hour, minute)
+        val degrees = (hour * 60 + minute) / 4 % 360
+        return HandAngles(degrees, degrees)
+    }
 }
 
 class RainDialFeature : DialFeature {

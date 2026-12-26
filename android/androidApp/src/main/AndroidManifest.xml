@@ -92,6 +92,7 @@
         </service>
         <receiver android:name=".alerts.ChimeReceiver" android:exported="false" />
         <receiver android:name=".alerts.ReminderReceiver" android:exported="false" />
+        <receiver android:name=".alarm.WakeReceiver" android:exported="false" />
         <receiver android:name=".widget.GestureWidget" android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

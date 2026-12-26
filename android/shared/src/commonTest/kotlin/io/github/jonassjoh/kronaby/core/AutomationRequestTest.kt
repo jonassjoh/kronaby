@@ -65,4 +65,16 @@ class AutomationRequestTest {
         assertEquals(WeeklyAlarm.WEEKDAYS, AutomationRequest.days("weekdays"))
         assertEquals(192, AutomationRequest.days("sat,sun"))
     }
+
+    @Test
+    fun aDayIsItsNameOrTheFirstLettersOfItAndNothingElse() {
+        assertEquals(2 or 4 or 8, AutomationRequest.days("mo, Tue; WEDNESDAY"))
+        assertEquals(16 or 32, AutomationRequest.days("thurs fri"))
+        // These were read as Wednesday or Monday before.
+        for (wrong in listOf("week", "weekday", "weekends", "weds", "mon-fri", "monday-friday", "m", "sunny")) {
+            assertNull(AutomationRequest.days(wrong), wrong)
+        }
+        assertNull(AutomationRequest.days("mon,week"))
+        assertNull(AutomationRequest.days(""))
+    }
 }

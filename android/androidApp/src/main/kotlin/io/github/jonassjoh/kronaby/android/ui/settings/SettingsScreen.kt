@@ -1,9 +1,11 @@
 package io.github.jonassjoh.kronaby.android.ui.settings
 
 import android.app.LocaleManager
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -19,9 +21,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -42,6 +47,8 @@ import io.github.jonassjoh.kronaby.android.app.KronabyApplication
 import io.github.jonassjoh.kronaby.android.app.LabState
 import io.github.jonassjoh.kronaby.android.app.WatchRuntime
 import io.github.jonassjoh.kronaby.android.automation.AutomationPreferences
+import io.github.jonassjoh.kronaby.android.ha.HomeAssistantDraft
+import io.github.jonassjoh.kronaby.android.permissions.BluetoothPermissions
 import io.github.jonassjoh.kronaby.android.persistence.SettingsBackup
 import io.github.jonassjoh.kronaby.android.persistence.WatchActionStore
 import io.github.jonassjoh.kronaby.android.presentation.PresentationRemote
@@ -293,27 +300,40 @@ private fun SavedWatchesSection(current: WatchRuntime, onWatch: (String) -> Unit
 private fun HomeAssistantSection() {
     val context = LocalContext.current
     val ha = remember { io.github.jonassjoh.kronaby.android.ha.HomeAssistant(context) }
-    var url by remember { mutableStateOf(ha.url) }
-    var token by remember { mutableStateOf(ha.token) }
+    var storedUrl by remember { mutableStateOf(ha.url) }
+    var storedToken by remember { mutableStateOf(ha.token) }
+    // What is typed survives a rotation and leaving the page. Null = as stored, so a stored token is not copied here.
+    var typedUrl by rememberSaveable { mutableStateOf(HomeAssistantDraft.url) }
+    var typedToken by rememberSaveable { mutableStateOf(HomeAssistantDraft.token) }
+    SideEffect {
+        HomeAssistantDraft.url = typedUrl
+        HomeAssistantDraft.token = typedToken
+    }
+    val unsaved = typedUrl != null || typedToken != null
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     CompanionSection(stringResource(R.string.ha_heading)) {
         androidx.compose.material3.OutlinedTextField(
-            value = url,
-            onValueChange = { url = it.take(200) },
+            value = typedUrl ?: storedUrl,
+            onValueChange = { typed -> typedUrl = typed.take(200).takeIf { it != storedUrl } },
             label = { Text(stringResource(R.string.ha_url)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
         androidx.compose.material3.OutlinedTextField(
-            value = token,
-            onValueChange = { token = it.take(400) },
+            value = typedToken ?: storedToken,
+            onValueChange = { typed -> typedToken = typed.take(400).takeIf { it != storedToken } },
             label = { Text(stringResource(R.string.ha_token)) },
             singleLine = true,
             visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth(),
         )
-        CompanionRow(stringResource(R.string.ha_save_test), onClick = {
-            ha.save(url, token)
+        val unsavedHint = if (unsaved) stringResource(R.string.ha_unsaved) else null
+        CompanionRow(stringResource(R.string.ha_save_test), subtitle = unsavedHint, onClick = {
+            ha.save(typedUrl ?: storedUrl, typedToken ?: storedToken)
+            storedUrl = ha.url
+            storedToken = ha.token
+            typedUrl = null
+            typedToken = null
             scope.launch {
                 val ok = ha.test()
                 Toast.makeText(context, if (ok) R.string.ha_test_ok else R.string.ha_test_failed, Toast.LENGTH_LONG)
@@ -330,6 +350,16 @@ private fun PresentationSection() {
     val remote = remember { PresentationRemote.get(context) }
     val state by remote.state.collectAsStateWithLifecycle()
     var showHosts by remember { mutableStateOf(false) }
+    // A permission refused in the dialog is reported by start() itself.
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        remote.start()
+    }
+    LaunchedEffect(state.message) {
+        state.message?.let {
+            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+            remote.clearMessage()
+        }
+    }
     CompanionSection(stringResource(R.string.presentation_heading)) {
         if (!state.supported) {
             Text(stringResource(R.string.presentation_unsupported))
@@ -339,7 +369,13 @@ private fun PresentationSection() {
             stringResource(R.string.presentation_enable),
             stringResource(R.string.presentation_enable_description),
             state.registered,
-        ) { if (it) remote.start() else remote.stop() }
+        ) {
+            when {
+                !it -> remote.stop()
+                BluetoothPermissions.canConnect(context) -> remote.start()
+                else -> permission.launch(BluetoothPermissions.connectPermissions())
+            }
+        }
         if (state.registered) {
             Text(
                 if (state.connected) {
@@ -377,7 +413,21 @@ private fun PresentationSection() {
 private fun PhoneAlertsSection(model: WatchRuntime) {
     val alerts by model.phoneAlerts.settings.collectAsStateWithLifecycle()
     val state by model.state.collectAsStateWithLifecycle()
-    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val context = LocalContext.current
+    // The left-behind alert is a notification. Whether Android shows any is read again when the permission dialog
+    // closes and when the app comes back from Android's settings.
+    var canNotify by remember { mutableStateOf(notificationsEnabled(context)) }
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        canNotify = notificationsEnabled(context)
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) canNotify = notificationsEnabled(context)
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     CompanionSection(stringResource(R.string.alerts_heading)) {
         CompanionSwitchRow(
             stringResource(R.string.alerts_left_behind),
@@ -388,6 +438,23 @@ private fun PhoneAlertsSection(model: WatchRuntime) {
                 notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
             }
             model.phoneAlerts.configure(alerts.copy(leftBehind = it))
+        }
+        if (alerts.leftBehind && !canNotify) {
+            CompanionRow(
+                stringResource(R.string.alerts_left_behind_allow),
+                subtitle = stringResource(R.string.alerts_left_behind_allow_description),
+                onClick = {
+                    try {
+                        context.startActivity(
+                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+                        )
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(context, R.string.permission_screen_unavailable, Toast.LENGTH_SHORT).show()
+                    }
+                },
+                trailing = { CompanionIcon(CompanionSymbol.CHEVRON) },
+            )
         }
         // Known only while a watch is ready; a switch left on stays editable so it can be turned off.
         val outOfRangeUnsupported = state.phoneOutOfRangeSupported == false
@@ -504,6 +571,9 @@ private fun PhoneAlertsSection(model: WatchRuntime) {
         ) { model.phoneAlerts.configure(alerts.copy(alertSlots = slots.copy(alarm = it))) }
     }
 }
+
+private fun notificationsEnabled(context: Context): Boolean =
+    context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true
 
 @Composable
 private fun RemindersSection(model: WatchRuntime) {
@@ -645,17 +715,21 @@ private fun BackupSection() {
         }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val ok = runCatching {
+        val imported = runCatching {
             val text = context.contentResolver.openInputStream(uri).use {
                 checkNotNull(it).readBytes().decodeToString()
             }
             SettingsBackup.import(context, text)
-        }.isSuccess
-        if (!ok) {
+        }.getOrNull()
+        if (imported == null) {
             Toast.makeText(context, R.string.backup_invalid, Toast.LENGTH_LONG).show()
             return@rememberLauncherForActivityResult
         }
-        Toast.makeText(context, R.string.backup_imported, Toast.LENGTH_LONG).show()
+        Toast.makeText(
+            context,
+            if (imported.automationHeldOff) R.string.backup_imported_automation_off else R.string.backup_imported,
+            Toast.LENGTH_LONG,
+        ).show()
         // Every controller loaded its settings at start-up; restart the app so they all read the imported ones.
         context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->
             context.startActivity(Intent.makeRestartActivityTask(launch.component))

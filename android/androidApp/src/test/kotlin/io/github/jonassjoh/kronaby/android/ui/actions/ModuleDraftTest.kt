@@ -10,6 +10,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ModuleDraftTest {
+    private val action = WatchAction.TALLY_COUNTER
     private val original = ActionTrigger(WatchButton.TOP, WatchGesture.PRESS)
     private val draft = ModuleDraft(original.button, original.gesture)
 
@@ -30,10 +31,17 @@ class ModuleDraftTest {
     @Test
     fun movingAssignmentCannotOverwriteAnotherTrigger() {
         val other = ActionTrigger(WatchButton.BOTTOM, WatchGesture.DOUBLE_PRESS)
-        val assignments = listOf(original, other).map { ActionAssignment(it, WatchAction.TALLY_COUNTER) }
-        assertFalse(draft.conflicts(assignments, original))
-        assertTrue(draft.copy(button = other.button, gesture = other.gesture).conflicts(assignments, original))
-        assertTrue(draft.conflicts(assignments, null))
+        val assignments = listOf(original, other).map { ActionAssignment(it, action) }
+        assertFalse(draft.conflicts(assignments, action, original))
+        assertTrue(draft.copy(button = other.button, gesture = other.gesture).conflicts(assignments, action, original))
+        assertTrue(draft.conflicts(assignments, action, null))
+    }
+
+    @Test
+    fun aGestureAnotherActionTookMeanwhileCannotBeSavedAsTheOpenActionsOwn() {
+        val switched = listOf(ActionAssignment(original, WatchAction.DICE))
+        assertTrue(draft.conflicts(switched, action, original))
+        assertFalse(draft.copy(gesture = WatchGesture.DOUBLE_PRESS).conflicts(switched, action, original))
     }
 
     @Test
@@ -48,7 +56,7 @@ class ModuleDraftTest {
         assertTrue(unassigned.trigger == null)
         assertTrue(unassigned.isDirty(original))
         assertFalse(unassigned.isDirty(null))
-        assertFalse(unassigned.conflicts(listOf(ActionAssignment(original, WatchAction.TALLY_COUNTER)), original))
+        assertFalse(unassigned.conflicts(listOf(ActionAssignment(original, action)), action, original))
         assertFalse(unassigned.copy(gesture = WatchGesture.DOUBLE_PRESS).isDirty(null))
     }
 

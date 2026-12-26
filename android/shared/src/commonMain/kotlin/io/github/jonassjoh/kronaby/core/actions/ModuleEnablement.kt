@@ -8,15 +8,24 @@ data class ModuleEnablement(val disabled: Set<WatchAction> = emptySet()) {
         copy(disabled = if (enabled) disabled - action else disabled + action)
 }
 
+/**
+ * True when [next] is taken: by another action, or by [action] itself on a trigger other than the [previous] one being
+ * edited. The one check for every caller of [updateActionAssignment], so that none can reach its `require`.
+ */
+fun assignmentConflict(
+    current: List<ActionAssignment>,
+    action: WatchAction,
+    previous: ActionTrigger?,
+    next: ActionTrigger?,
+): Boolean = next != null && current.any { it.trigger == next && !(it.trigger == previous && it.action == action) }
+
 fun updateActionAssignment(
     current: List<ActionAssignment>,
     action: WatchAction,
     previous: ActionTrigger?,
     next: ActionTrigger?,
 ): List<ActionAssignment> {
-    require(next == null || current.none { it.trigger == next && !(it.trigger == previous && it.action == action) }) {
-        "The requested trigger already has an assignment"
-    }
+    require(!assignmentConflict(current, action, previous, next)) { "The requested trigger already has an assignment" }
     val retained = current.filterNot { it.action == action && it.trigger == previous }
     return if (next == null) retained else retained + ActionAssignment(next, action)
 }

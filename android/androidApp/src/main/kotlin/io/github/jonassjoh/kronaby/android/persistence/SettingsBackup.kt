@@ -1,6 +1,7 @@
 package io.github.jonassjoh.kronaby.android.persistence
 
 import android.content.Context
+import io.github.jonassjoh.kronaby.android.automation.AutomationPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -11,6 +12,9 @@ import java.io.File
  * file is sensitive. Caches (command maps) are not included; they are rebuilt on the next connection.
  */
 object SettingsBackup {
+    /** [automationHeldOff]: the file has Automation on, and the import left it off for the user to switch on. */
+    class Imported(val files: Int, val automationHeldOff: Boolean)
+
     private const val FORMAT = "kronaby-unofficial-settings"
     private const val VERSION = 1
 
@@ -35,8 +39,11 @@ object SettingsBackup {
         return JSONObject().put("format", FORMAT).put("version", VERSION).put("preferences", files).toString(2)
     }
 
-    /** Replaces all settings with the file's content. Returns the number of preference files written. */
-    fun import(context: Context, text: String): Int {
+    /**
+     * Replaces all settings with the file's content, except that it never switches Automation on (see
+     * [AutomationPreferences.importable]).
+     */
+    fun import(context: Context, text: String): Imported {
         val root = JSONObject(text)
         require(root.optString("format") == FORMAT) { "Not a Kronaby Unofficial settings file" }
         require(root.optInt("version") in 1..VERSION) { "Unsupported settings version" }
@@ -67,10 +74,17 @@ object SettingsBackup {
                 }
             }
         }
-        for (name in preferenceFiles(context) - parsed.keys) {
+        val automation = parsed[AutomationPreferences.FILE]
+        val automationStored = automation?.let { imported ->
+            val current = context.getSharedPreferences(AutomationPreferences.FILE, Context.MODE_PRIVATE).all
+            AutomationPreferences.importable(imported, current)
+        }
+        val stored = if (automationStored == null) parsed else parsed + (AutomationPreferences.FILE to automationStored)
+
+        for (name in preferenceFiles(context) - stored.keys) {
             context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
         }
-        parsed.forEach { (name, entries) ->
+        stored.forEach { (name, entries) ->
             val editor = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear()
             entries.forEach { (key, value) ->
                 @Suppress("UNCHECKED_CAST")
@@ -85,7 +99,7 @@ object SettingsBackup {
             }
             check(editor.commit()) { "Could not write $name" }
         }
-        return parsed.size
+        return Imported(stored.size, automationHeldOff = automationStored != automation)
     }
 
     private fun preferenceFiles(context: Context): Set<String> =

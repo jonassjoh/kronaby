@@ -78,7 +78,8 @@ class TallyDisplayTest {
             )
             val writer = DialWriter(session) { 3 }
             assertFailsWith<IllegalStateException> { writer.showMain(hands(TallyCounter(active = true))) }
-            if ("comp_def" !in commands.values) assertFailsWith<IllegalStateException> { writer.returnToTime() }
+            // A press on a watch with only the legacy command ends in a restore: nothing to put back, no failure.
+            if ("comp_def" !in commands.values) assertFalse(writer.returnToTime())
             assertEquals(0, transport.writes.size)
         }
     }

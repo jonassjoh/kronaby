@@ -175,7 +175,8 @@ class NotificationSettingsStore internal constructor(
     private fun line(key: String, target: HandTarget): String =
         "${clean(key)}\t${target.hour ?: 0},${target.minute ?: 0}"
 
-    private fun clean(text: String): String = text.replace('\t', ' ').replace('\n', ' ').trim()
+    // Everything that ends a line when the rows are read back (lines() also splits on a carriage return).
+    private fun clean(text: String): String = text.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ').trim()
 
     private fun target(text: String): HandTarget? = runCatching {
         val (hour, minute) = text.split(',').map { it.trim().toInt() }

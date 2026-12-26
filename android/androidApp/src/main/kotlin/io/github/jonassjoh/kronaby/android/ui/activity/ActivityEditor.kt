@@ -46,8 +46,13 @@ internal fun rememberActivityEditor(controller: ActivityController, host: LabSta
     var edited by rememberSaveable(state.generation) { mutableStateOf(false) }
     var managed by rememberSaveable(state.generation) { mutableStateOf(state.managed) }
 
+    // A draft of its own: rewriting the field while it is typed in would throw the typed digits away.
+    var typed by rememberSaveable(state.generation) { mutableStateOf(goal.toString()) }
+    val typedGoal = if (managed) pendingTypedGoal(typed, goal) else null
+
     // An untouched default is not a saved goal; once stepped, even back to the default, Save sends it.
     val goalDirty = managed && goal != state.goal && (edited || state.goal != null)
+    val sendsGoal = goalDirty || typedGoal != null
     val available = host.hasSelectedWatch && host.connection == SessionState.READY &&
         !host.busy && host.activeAction == null && !state.busy
     val context = LocalContext.current
@@ -59,15 +64,25 @@ internal fun rememberActivityEditor(controller: ActivityController, host: LabSta
         }
     }
     return object : PageEditor {
-        override val dirty = managed != state.managed || goalDirty
-        override val canSend = if (goalDirty) {
+        override val dirty = managed != state.managed || sendsGoal
+        override val canSend = if (sendsGoal) {
             available && state.canSetGoal
         } else {
             host.hasSelectedWatch && !state.busy
         }
 
         override fun save(): Boolean {
+            if (typedGoal != null && !StepGoal.valid(typedGoal)) {
+                Toast.makeText(context, R.string.activity_invalid_goal, Toast.LENGTH_LONG).show()
+                return false
+            }
+
             if (!controller.setManaged(managed)) return false
+            if (typedGoal != null) {
+                goal = typedGoal
+                edited = true
+                return controller.saveGoal(typedGoal)
+            }
             if (goalDirty) return controller.saveGoal(goal)
             Toast.makeText(context, R.string.saved, Toast.LENGTH_SHORT).show()
             return true
@@ -142,22 +157,12 @@ internal fun rememberActivityEditor(controller: ActivityController, host: LabSta
                 ) {
                     goal = it
                     edited = true
+                    typed = it.toString()
                 }
-                // Type the goal directly; it snaps to the nearest valid step.
-                var typed by rememberSaveable(goal) { mutableStateOf(goal.toString()) }
+                // Type the goal directly; Save checks it and takes it over.
                 androidx.compose.material3.OutlinedTextField(
                     value = typed,
-                    onValueChange = { text ->
-                        typed = text.filter(Char::isDigit).take(5)
-                        typed.toIntOrNull()?.let { number ->
-                            val snapped = (number / StepGoal.INTERVAL * StepGoal.INTERVAL)
-                                .coerceIn(StepGoal.RANGE.first, StepGoal.RANGE.last)
-                            if (snapped != goal) {
-                                goal = snapped
-                                edited = true
-                            }
-                        }
-                    },
+                    onValueChange = { text -> typed = typedGoalText(text) },
                     label = { Text(stringResource(R.string.activity_goal_type)) },
                     singleLine = true,
                     enabled = host.hasSelectedWatch && !state.busy,
@@ -184,6 +189,12 @@ internal fun rememberActivityEditor(controller: ActivityController, host: LabSta
         }
     }
 }
+
+/** What the goal field keeps of [input]: its digits, exactly as typed. */
+internal fun typedGoalText(input: String): String = input.filter(Char::isDigit).take(TYPED_GOAL_DIGITS)
+
+/** The typed number that Save takes over as the goal, or null when the field is empty or repeats [goal]. */
+internal fun pendingTypedGoal(typed: String, goal: Int): Int? = typed.toIntOrNull()?.takeIf { it != goal }
 
 /**
  * The last two weeks of readings as bars, one per day (a day without a reading leaves a gap), with the step goal
@@ -224,6 +235,7 @@ private fun StepChart(readings: List<StepSnapshot>, goal: Int?) {
     Text(stringResource(R.string.activity_average, week.sumOf { it.count } / week.size, week.size))
 }
 
+private const val TYPED_GOAL_DIGITS = 5
 private const val CHART_DAYS = 14
 private const val WEEK = 7
 private const val BAR_INSET = 0.15f

@@ -102,8 +102,8 @@ internal object ProfileCodec {
     }.distinctBy { it.name }
 
     /** The profile each button uses: one line per button, "button, name", tab-separated. */
-    fun encodeActiveButtons(active: ActiveProfiles): String =
-        active.buttons.entries.sortedBy { it.key.wireId }.joinToString("\n") { "${it.key.name}\t${clean(it.value)}" }
+    fun encodeActiveButtons(active: ActiveProfiles): String = active.buttons.entries.sortedBy { it.key.wireId }
+        .joinToString("\n") { "${it.key.name}\t${clean(it.value)}" }
 
     fun decodeActiveButtons(text: String): Map<WatchButton, String> = text.lines().mapNotNull { line ->
         runCatching {
@@ -112,7 +112,15 @@ internal object ProfileCodec {
         }.getOrNull()
     }.toMap()
 
-    private fun clean(name: String) = name.replace('\t', ' ').replace('\n', ' ')
+    /**
+     * Whether [name] can be a profile's name: without control characters. A tab ends a field here and a line break of
+     * any kind ends the profile, so the name read back would not be the one in use.
+     */
+    fun validName(name: String): Boolean = name.none { it.isISOControl() }
+
+    // Names are checked when they are given; one that holds a control character all the same must not split a line.
+    private fun clean(name: String) =
+        name.map { character -> if (character.isISOControl()) ' ' else character }.joinToString("")
 
     // Between the three dials; their own fields are "|"-separated.
     private const val DIALS = "\u001E"

@@ -8,6 +8,8 @@
     <string name="saved_watches_save">Spara</string>
     <string name="saved_watches_cancel">Avbryt</string>
     <string name="saved_watches_forget_body">Ta bort klockan från listan? Inställningarna finns kvar på telefonen.</string>
+    <string name="saved_watches_forget_blocked">Koppla från %1$s först.</string>
+    <string name="saved_watches_forget_failed">Det gick inte att ta bort klockan just nu. Försök igen.</string>
     <string name="saved_watches_save_failed">Det gick inte att spara klocklistan. Försök igen.</string>
     <string name="saved_watches_load_failed">Det gick inte att öppna klockans inställningar. Välj den igen.</string>
     <string name="saved_watches_manage">Hantera</string>

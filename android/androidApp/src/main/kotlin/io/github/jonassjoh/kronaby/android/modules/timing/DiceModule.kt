@@ -71,7 +71,12 @@ class DiceModule(
         display.start {
             displayTemporaryDial(
                 SHOW_SECONDS,
-                show = { dials.showMainHands(Dice.hands(result, sides), action) },
+                show = {
+                    val displayed = dials.showMainHands(Dice.hands(result, sides), action)
+                    // Kept awake like other temporary results: a sleeping phone would leave the hands standing.
+                    if (displayed) dials.keepTemporaryDisplayAwake(action, SHOW_SECONDS)
+                    displayed
+                },
                 restore = { if (target === session) dials.restore(action, cleanup = true) },
             )
         }

@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jonassjoh.kronaby.android.R
 import io.github.jonassjoh.kronaby.android.app.WatchRuntime
+import io.github.jonassjoh.kronaby.android.persistence.ProfileCodec
 import io.github.jonassjoh.kronaby.android.ui.designsystem.CompanionRow
 import io.github.jonassjoh.kronaby.android.ui.designsystem.CompanionSection
 import io.github.jonassjoh.kronaby.android.ui.designsystem.PageTitle
@@ -35,12 +36,18 @@ import io.github.jonassjoh.kronaby.android.ui.shell.LocalUndo
 internal fun ProfilesScreen(model: WatchRuntime) {
     val profiles by model.profiles.collectAsStateWithLifecycle()
     val active by model.activeProfiles.collectAsStateWithLifecycle()
+    val state by model.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var name by rememberSaveable { mutableStateOf("") }
     val undo = LocalUndo.current
     val resources = LocalResources.current
     PageTitle(stringResource(R.string.profiles_title))
     Text(stringResource(R.string.profiles_description), style = MaterialTheme.typography.bodySmall)
+    if (!state.hasSelectedWatch) {
+        // Profiles are stored with a watch: without one, whatever is made here would be gone again.
+        Text(stringResource(R.string.save_blocked_no_watch))
+        return
+    }
     CompanionSection(stringResource(R.string.profiles_save_heading)) {
         OutlinedTextField(
             value = name,
@@ -50,7 +57,9 @@ internal fun ProfilesScreen(model: WatchRuntime) {
             modifier = Modifier.fillMaxWidth(),
         )
         CompanionRow(stringResource(R.string.profiles_save_current), enabled = name.isNotBlank(), onClick = {
-            if (model.saveCurrentAsProfile(name)) {
+            if (!ProfileCodec.validName(name.trim())) {
+                Toast.makeText(context, R.string.profiles_name_invalid, Toast.LENGTH_SHORT).show()
+            } else if (model.saveCurrentAsProfile(name)) {
                 name = ""
             } else {
                 Toast.makeText(context, R.string.profiles_name_taken, Toast.LENGTH_SHORT).show()

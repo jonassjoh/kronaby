@@ -58,6 +58,7 @@ class WatchStepsTest {
             assertFailsWith<InvalidStepsResponse> { StepsProtocol.decode(345, MessagePack.encode(value)) }
         }
         assertFailsWith<InvalidStepsResponse> { StepsProtocol.decode(345, byteArrayOf(0xc1.toByte())) }
+        assertFailsWith<InvalidStepsResponse> { StepsProtocol.decode(345, byteArrayOf(0xa1.toByte(), 0xff.toByte())) }
     }
 
     @Test
@@ -84,6 +85,25 @@ class WatchStepsTest {
         }
     }
 
+    @Test
+    fun stepEventsReachTheListenerWithoutTheirCountInTheLog() = runTest {
+        val logs = mutableListOf<String>()
+        val session = WatchSession(Transport(), logs::add)
+        val counts = mutableListOf<Long>()
+        session.onStepsEvent = counts::add
+        session.connect()
+        logs.clear()
+        val event = MessagePack.encode(mapOf(77 to listOf(12345, 0)))
+
+        session.onEvent(event)
+        assertEquals(listOf(12345L), counts)
+        assertEquals(listOf("RX event: steps_now, ${event.size} bytes; payload omitted"), logs)
+
+        // Any other event keeps its raw bytes and decoded form for diagnostics.
+        session.onEvent(MessagePack.encode(mapOf(9 to 1)))
+        assertEquals(listOf("RX event: 81 09 01", "Event: {9=1}"), logs.drop(1))
+    }
+
     private class Transport : WatchTransport {
         override var isConnected = false
         val writes = mutableListOf<ByteArray>()
@@ -96,7 +116,7 @@ class WatchStepsTest {
             writes += bytes
         }
         override suspend fun readCommand(): ByteArray = when (reads++) {
-            0 -> MessagePack.encode(mapOf(0 to mapOf(345 to "steps_day", 612 to "steps_target")))
+            0 -> MessagePack.encode(mapOf(0 to mapOf(345 to "steps_day", 612 to "steps_target", 77 to "steps_now")))
 
             1 -> MessagePack.encode(mapOf(0 to null))
 

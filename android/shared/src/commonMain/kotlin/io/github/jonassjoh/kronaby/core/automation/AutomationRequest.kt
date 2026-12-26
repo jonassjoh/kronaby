@@ -125,7 +125,11 @@ sealed interface AutomationRequest {
             return hour * 60 + minute
         }
 
-        /** "daily", "weekdays", "weekend" or a comma list of mon…sun → ISO weekday bits 1–7. */
+        /**
+         * "daily", "weekdays", "weekend" or a comma list of mon…sun → ISO weekday bits 1–7. A day is its English name
+         * or the first letters of it, at least two; anything else is refused, as "week" or "mon-fri" would otherwise
+         * set an alarm for the wrong days.
+         */
         fun days(text: String): Int? {
             val value = text.trim().lowercase()
             when (value) {
@@ -135,7 +139,7 @@ sealed interface AutomationRequest {
             }
             var mask = 0
             for (part in value.split(',', ' ', ';').filter { it.isNotBlank() }) {
-                val index = DAY_NAMES.indexOfFirst { part.startsWith(it) }
+                val index = DAY_NAMES.indexOfFirst { part.length >= SHORTEST_DAY_NAME && it.startsWith(part) }
                 if (index < 0) return null
                 mask = mask or (1 shl (index + 1))
             }
@@ -143,6 +147,7 @@ sealed interface AutomationRequest {
         }
 
         private const val WEEKEND = 192
-        private val DAY_NAMES = listOf("mo", "tu", "we", "th", "fr", "sa", "su")
+        private const val SHORTEST_DAY_NAME = 2
+        private val DAY_NAMES = listOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
     }
 }

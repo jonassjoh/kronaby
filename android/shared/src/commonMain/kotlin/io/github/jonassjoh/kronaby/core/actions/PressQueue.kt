@@ -79,6 +79,7 @@ class PressQueue(
             WatchAction.SNOOZE_ALARM,
             WatchAction.QUIET_CALL,
             WatchAction.DECLINE_CALL,
+            WatchAction.LOCATION_BOOKMARK,
         )
     }
 }

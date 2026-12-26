@@ -53,6 +53,7 @@ class ScheduleController(
     private val now: () -> java.time.LocalDateTime = { java.time.LocalDateTime.now() },
 ) {
     private var alarmMirrorJob: Job? = null
+    private var alarmAheadJob: Job? = null
     private var mirrorJob: Job? = null
     private val mutableState = MutableStateFlow(ScheduleState())
     val state = mutableState.asStateFlow()
@@ -70,6 +71,7 @@ class ScheduleController(
         // A copy of the phone alarm waiting for the previous watch is not for this one.
         alarmMirrorJob?.cancel()
         alarmMirrorJob = null
+        alarmAheadJob?.cancel()
         watch = null
         watchKey = deviceKey
         preferences = store?.let(::SchedulePreferences)
@@ -110,14 +112,16 @@ class ScheduleController(
         if (state.value.mirrorPhoneAlarm) {
             phoneAlarmChanged()
         } else if (state.value.mirrorRemoving) {
-            // Switched off while the watch was away (or the removal gave up): the copy still has to go.
-            applyPhoneAlarm(null)
+            // Switched off while the watch was away (or the removal gave up): the copy still has to go. Released
+            // alarms are never written, so their copy waits until they are managed again.
+            if (state.value.manages(ManagedSchedule.ALARMS)) applyPhoneAlarm(null) else removed()
         }
     }
 
     /**
      * The phone's next alarm (Android only exposes the next one) is copied into watch alarm slot 8 for its
-     * weekday and time, and updated or removed whenever Android's next alarm changes.
+     * weekday and time, and updated or removed whenever Android's next alarm changes. An alarm a week or more away
+     * is copied once it is less than a week away.
      */
     fun setMirrorPhoneAlarm(enabled: Boolean) {
         val store = preferences ?: return
@@ -154,8 +158,19 @@ class ScheduleController(
     private fun applyPhoneAlarm(next: java.time.LocalDateTime?) {
         alarmMirrorJob?.cancel()
         alarmMirrorJob = null
+        alarmAheadJob?.cancel()
         val mirroring = state.value.mirrorPhoneAlarm
-        val mirrored = next?.let {
+        // Copied as a weekly alarm for its weekday, an alarm a week or more away would ring a week early.
+        val near = next?.takeIf(::withinAWeek)
+        if (next != null && near == null) {
+            alarmAheadJob = scope.launch {
+                // Android reports nothing when the alarm comes within the week, so that is looked for while
+                // connected; the next connection asks again anyway.
+                while (ready && !withinAWeek(next)) delay(MIRROR_AHEAD_CHECK_MILLIS)
+                if (ready) phoneAlarmChanged()
+            }
+        }
+        val mirrored = near?.let {
             WeeklyAlarm(MIRROR_ALARM_ID, it.hour * 60 + it.minute, 1 shl it.dayOfWeek.value)
         }
 
@@ -197,6 +212,8 @@ class ScheduleController(
             }
         }
     }
+
+    private fun withinAWeek(alarm: java.time.LocalDateTime): Boolean = alarm.isBefore(now().plusDays(MIRROR_AHEAD_DAYS))
 
     // Slot 8 holds no copy any more: once mirroring is off, it is an alarm like the others.
     private fun removed() {
@@ -328,14 +345,29 @@ class ScheduleController(
     fun release(setting: ManagedSchedule): Boolean {
         val store = preferences ?: return false
         if (working) return false
+        // Released alarms are never written, so the phone's alarm is no longer copied either. Nothing is written
+        // for that: a copy on the watch stays the phone's until the alarms are managed and saved again.
+        val alarmsReleased = setting == ManagedSchedule.ALARMS
+        val mirrorEnds = alarmsReleased && state.value.mirrorPhoneAlarm
+        val removing = state.value.mirrorRemoving ||
+            (mirrorEnds && state.value.alarms.any { it.id == MIRROR_ALARM_ID })
         try {
-            store.saveManaged(setting, false)
+            if (alarmsReleased) store.releaseAlarms(removing) else store.saveManaged(setting, false)
         } catch (_: Exception) {
             mutableState.value = state.value.copy(message = R.string.schedule_release_failed)
             return false
         }
-        mutableState.value =
-            state.value.copy(released = state.value.released + setting, message = R.string.schedule_sent)
+        if (alarmsReleased) {
+            alarmMirrorJob?.cancel()
+            alarmMirrorJob = null
+            alarmAheadJob?.cancel()
+        }
+        mutableState.value = state.value.copy(
+            released = state.value.released + setting,
+            mirrorPhoneAlarm = state.value.mirrorPhoneAlarm && !mirrorEnds,
+            mirrorRemoving = removing,
+            message = if (mirrorEnds) R.string.alarm_mirror_released else R.string.schedule_sent,
+        )
         return true
     }
 
@@ -395,6 +427,10 @@ class ScheduleController(
         // Writes the watch took that did not change the list (storage failed): not repeated beyond this.
         const val MIRROR_WRITES = 3
         const val MIRROR_RETRY_MILLIS = 1500L
+        const val MIRROR_AHEAD_DAYS = 7L
+
+        // Counted in the time the phone is awake, so a sleeping phone looks later; a week leaves room for that.
+        const val MIRROR_AHEAD_CHECK_MILLIS = 60 * 60_000L
         const val RING_SECONDS = 150L
         const val RING_LEAD_SECONDS = 30L
     }

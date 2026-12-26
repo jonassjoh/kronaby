@@ -30,7 +30,7 @@
         <item>Webhooks, IFTTT, MQTT och Home Assistant: bara till adresserna du anger.</item>
         <item>Åtgärden Nödläge: ett sms med din position, eller ett samtal, till numret du anger.</item>
         <item>Avvisa samtal: ditt svar som sms till den som ringer.</item>
-        <item>Automatisering: appar med din token kan skicka kommandon. Åtgärden Tasker / intent visar knapptryck för alla appar.</item>
+        <item>Automatisering: appar med din token kan skicka kommandon. Åtgärden Tasker / intent visar knapptryck för alla appar, eller bara för den mottagande app du väljer.</item>
         <item>När du öppnar en sparad plats skickas dess position till din kartapp.</item>
     </string-array>
     <string name="privacy_diagnostics_title">Diagnostik och delning</string>

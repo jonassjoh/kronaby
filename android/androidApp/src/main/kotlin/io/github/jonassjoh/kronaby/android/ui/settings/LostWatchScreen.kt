@@ -10,9 +10,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jonassjoh.kronaby.android.R
 import io.github.jonassjoh.kronaby.android.location.LostWatchController
@@ -30,14 +37,26 @@ import java.time.format.FormatStyle
 internal fun LostWatchScreen(controller: LostWatchController, backgroundPermitted: () -> Boolean = { false }) {
     val state by controller.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+    // Counted up when a permission dialog closes or the app comes back from Android's settings (where "Allow all the
+    // time" is given), so the permission is read again; nothing else redraws the page then.
+    var checked by remember { mutableIntStateOf(0) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) checked++ }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    val backgroundAllowed = remember(checked) { backgroundPermitted() }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        checked++
+    }
     PageTitle(stringResource(R.string.lost_watch_title))
     Text(stringResource(R.string.lost_watch_explanation))
     CompanionRow(stringResource(R.string.bookmark_allow), onClick = {
         permission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
     })
-    val background = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    if (Build.VERSION.SDK_INT >= 29 && !backgroundPermitted()) {
+    val background = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { checked++ }
+    if (Build.VERSION.SDK_INT >= 29 && !backgroundAllowed) {
         CompanionRow(
             stringResource(R.string.lost_watch_background),
             subtitle = stringResource(R.string.lost_watch_background_description),
@@ -46,7 +65,7 @@ internal fun LostWatchScreen(controller: LostWatchController, backgroundPermitte
     }
     CompanionSwitchRow(
         stringResource(R.string.lost_watch_enable),
-        stringResource(if (backgroundPermitted()) R.string.lost_watch_always else R.string.lost_watch_foreground),
+        stringResource(if (backgroundAllowed) R.string.lost_watch_always else R.string.lost_watch_foreground),
         checked = state.enabled,
         enabled = state.selected,
         onChange = { controller.setEnabled(it) },

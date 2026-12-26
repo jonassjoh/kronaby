@@ -122,6 +122,30 @@ class NotificationRelayTest {
     }
 
     @Test
+    fun savingSettingsThatDidNotChangeLeavesPendingWorkAlone() = runTest {
+        val f = Fixture(this)
+        f.relay.configure(selected)
+        f.relay.listenerConnected(emptyList())
+        f.ready = false
+        f.relay.posted(event("waits"))
+        advanceTimeBy(1_000)
+        f.relay.configure(selected)
+        f.ready = true
+        advanceUntilIdle()
+        assertEquals(1, f.first.packets.size)
+
+        // A real change still ends what was waiting.
+        f.ready = false
+        f.elapsed = 10_000
+        f.relay.posted(event("dropped"))
+        advanceTimeBy(1_000)
+        f.relay.configure(selected.copy(handSeconds = 5))
+        f.ready = true
+        advanceUntilIdle()
+        assertEquals(1, f.first.packets.size)
+    }
+
+    @Test
     fun sessionChangeAndPermissionRevocationRejectStaleWork() = runTest {
         val f = Fixture(this)
         f.relay.configure(selected)
@@ -606,6 +630,20 @@ class NotificationRelayTest {
     }
 
     @Test
+    fun aRuleWithAPastedLineBreakIsStillThereAfterAReload() {
+        val store = NotificationSettingsStore(TestPreferences().instance, TestPreferences().instance)
+        store.save(
+            selected.copy(
+                people = mapOf("chat" to mapOf("Anna\rSchmidt" to HandTarget(2, 3))),
+                callRules = mapOf("Bob\r\nMiller" to 4),
+            ),
+        )
+        assertEquals(mapOf("Anna Schmidt" to HandTarget(2, 3)), store.load().people["chat"])
+        assertTrue(store.load().regexRules.isEmpty())
+        assertEquals(mapOf("Bob  Miller" to 4), store.load().callRules)
+    }
+
+    @Test
     fun theRuleThatFitsANotificationMovesTheHands() = runTest {
         val watch = Watch()
         val shown = mutableListOf<HandAngles>()
@@ -699,6 +737,68 @@ class NotificationRelayTest {
         f.inUse = false
         advanceUntilIdle()
         assertEquals(2, f.first.packets.size)
+    }
+
+    @Test
+    fun remindersGoOnAfterAReconnectAndAnUnrelatedSettingsChange() = runTest {
+        val f = Fixture(this)
+        val reminding = selected.copy(remindMinutes = 5, remindTimes = 3)
+        f.relay.configure(reminding)
+        f.relay.listenerConnected(emptyList())
+        f.relay.posted(event())
+        advanceTimeBy(120_000)
+        assertEquals(1, f.first.packets.size)
+
+        // The link dropped and came back (a new session), and the app got another number meanwhile.
+        val reconnected = Watch()
+        f.target = reconnected
+        f.relay.configure(reminding.copy(apps = mapOf("chat" to 3)))
+        advanceTimeBy(181_000)
+        val pattern = (MessagePack.decode(reconnected.packets.single()) as Map<*, *>)[201L] as List<*>
+        assertEquals(3, pattern.size / 2 + 1)
+
+        // A round that falls while the watch is away is left out; the next one comes.
+        f.target = null
+        advanceTimeBy(300_000)
+        f.target = reconnected
+        advanceTimeBy(300_000)
+        assertEquals(2, reconnected.packets.size)
+        advanceUntilIdle()
+        assertEquals(2, reconnected.packets.size)
+
+        // Changing the reminders themselves ends the ones under way.
+        f.elapsed = 10_000
+        f.relay.posted(event("two"))
+        runCurrent()
+        assertEquals(3, reconnected.packets.size)
+        f.relay.configure(reminding.copy(apps = mapOf("chat" to 3), remindTimes = 5))
+        advanceUntilIdle()
+        assertEquals(3, reconnected.packets.size)
+    }
+
+    @Test
+    fun aNotificationWaitsForThePulsesOfAReminderRound() = runTest {
+        val f = Fixture(this)
+        // Above one pattern: the round takes two writes with a pause between them.
+        f.relay.configure(selected.copy(apps = mapOf("chat" to 9), remindMinutes = 5, remindTimes = 1))
+        f.relay.listenerConnected(emptyList())
+        f.relay.posted(event())
+        advanceTimeBy(299_000)
+        val before = f.first.packets.size
+        assertFalse(f.relay.working)
+        while (f.first.packets.size == before) advanceTimeBy(10)
+        assertTrue(f.relay.working)
+
+        f.elapsed = 300_000
+        f.relay.posted(event("two"))
+        runCurrent()
+        assertEquals(before + 1, f.first.packets.size)
+        assertTrue(f.log.none { it.contains("waited") })
+        advanceTimeBy(10_000)
+        assertTrue(f.log.any { it.contains("waited") })
+        assertEquals(before * 3, f.first.packets.size)
+        advanceUntilIdle()
+        assertFalse(f.relay.working)
     }
 
     @Test

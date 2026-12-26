@@ -4,6 +4,7 @@ import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
@@ -20,6 +21,7 @@ import io.github.jonassjoh.kronaby.core.actions.PhoneDndFeature
 import io.github.jonassjoh.kronaby.core.actions.PhoneDoNotDisturb
 import io.github.jonassjoh.kronaby.core.actions.WatchAction
 import io.github.jonassjoh.kronaby.core.actions.WatchFeature
+import io.github.jonassjoh.kronaby.core.actions.settled
 import io.github.jonassjoh.kronaby.core.connection.WatchSession
 import io.github.jonassjoh.kronaby.core.protocol.WatchButtonEvent
 import kotlinx.coroutines.CancellationException
@@ -75,8 +77,11 @@ class PhoneDndModule(
             environment.report(context.getString(reason))
             return
         }
-        val now = result ?: return
+        val wanted = result ?: return
         environment.scope.launch {
+            // The pulses follow what the phone reports, not what was asked for.
+            val now = dnd.settled(wanted)
+            if (now != wanted) environment.report(context.getString(unchangedReason(now)))
             sendWatchFeedback(
                 watch,
                 if (now) 1 else 2,
@@ -93,6 +98,14 @@ class PhoneDndModule(
             )
         }
     }
+
+    /** Since Android 15 an app can only end the Do Not Disturb it started itself; one set on the phone stays on. */
+    private fun unchangedReason(stillOn: Boolean): Int =
+        if (stillOn && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            R.string.phone_dnd_still_on
+        } else {
+            R.string.phone_dnd_failed
+        }
 
     @Composable
     override fun rememberEditor(): ModuleEditor = object : ModuleEditor {

@@ -3,6 +3,8 @@ package io.github.jonassjoh.kronaby.android.ui.actions
 import androidx.compose.runtime.saveable.listSaver
 import io.github.jonassjoh.kronaby.core.actions.ActionAssignment
 import io.github.jonassjoh.kronaby.core.actions.ActionTrigger
+import io.github.jonassjoh.kronaby.core.actions.WatchAction
+import io.github.jonassjoh.kronaby.core.actions.assignmentConflict
 import io.github.jonassjoh.kronaby.core.protocol.WatchButton
 import io.github.jonassjoh.kronaby.core.protocol.WatchGesture
 
@@ -22,10 +24,8 @@ internal data class ModuleDraft(
     fun isDirty(previous: ActionTrigger?, savedEnabled: Boolean = true, savedMirror: Boolean = false): Boolean =
         trigger != previous || enabled != savedEnabled || profile != null || mirror != savedMirror
 
-    fun conflicts(assignments: List<ActionAssignment>, previous: ActionTrigger?): Boolean {
-        val selected = trigger ?: return false
-        return assignments.any { it.trigger == selected && it.trigger != previous }
-    }
+    fun conflicts(assignments: List<ActionAssignment>, action: WatchAction, previous: ActionTrigger?): Boolean =
+        assignmentConflict(assignments, action, previous, trigger)
 }
 
 internal val ModuleDraftSaver = listSaver<ModuleDraft, Any>(

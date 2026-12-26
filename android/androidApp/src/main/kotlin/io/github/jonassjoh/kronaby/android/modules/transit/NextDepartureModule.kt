@@ -54,9 +54,18 @@ class NextDepartureModule(
     private var target: WatchSession? = null
     private var settings by mutableStateOf(TransitSettings())
     private var result by mutableStateOf("")
+
+    // Set while the result names line, stop and times: the log gets this line in its place.
+    private var resultLogLine: String? = null
     private val mode = ModuleTask(environment.scope) {
         environment.changed()
-        if (result.isNotEmpty()) environment.report(result)
+        val logLine = resultLogLine
+        if (result.isNotEmpty() && logLine != null) {
+            environment.show(result)
+            environment.log(logLine)
+        } else if (result.isNotEmpty()) {
+            environment.report(result)
+        }
     }
     private val engaged get() = mode.active
     override val active get() = engaged
@@ -88,6 +97,7 @@ class NextDepartureModule(
         val displaySeconds = settings.displaySeconds
         environment.execute(action) {
             result = ""
+            resultLogLine = null
             mode.start {
                 val startedAt = SystemClock.elapsedRealtime()
                 val startedUptime = SystemClock.uptimeMillis()
@@ -136,6 +146,7 @@ class NextDepartureModule(
                                         ),
                                     )
                                 }
+                                resultLogLine = "Next departure: ${departures.size} found, not shown"
                                 val hands = departures.map { departure ->
                                     val time = Instant.ofEpochSecond(departure.epochSeconds).atZone(STOCKHOLM)
                                     departureHands(time.hour, time.minute)
@@ -144,6 +155,7 @@ class NextDepartureModule(
                                 val displayed = dials.showTemporaryHands(hands, action)
                                 timing("result write finished; displayed=$displayed")
                                 if (displayed) {
+                                    resultLogLine = "Next departure: ${departures.size} shown"
                                     val awake = dials.keepTemporaryDisplayAwake(action, displaySeconds)
                                     timing("display CPU lease acquired=$awake")
                                 }
@@ -168,6 +180,7 @@ class NextDepartureModule(
                     throw cancelled
                 } catch (_: Exception) {
                     result = context.getString(R.string.transit_request_failed)
+                    resultLogLine = null
                     vibrate(session, settings.errorVibrations)
                 }
             }

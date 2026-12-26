@@ -100,7 +100,7 @@ Writes (`{id: value}`):
 
 `remote_data` pairs: main, subdial 1, subdial 2, then a 4th slot (mode 37, crown double-press complication) the app never writes. Any non-empty even-length prefix is accepted; one pair updates only main (assumed).
 
-`remote_data_config` (official app 12.15.2: `WatchIO.REMOTE_DATA_CONFIG_*`, `RemoteComplicationBehaviour`): per slot `[timeout minutes, fallback hour angle, fallback minute angle]`; the official app sends `[120, 0, 0]` for temperature, UV and rain and `[60, 0, 0]` by default, before `remote_data`. A watch that never got it reads back zeros, and the Apex (firmware 20180911.01.03) then put a small dial's hand on 0 seconds after showing the value, while still reporting the value and the mode. Read form `[id, []]` returns four triples.
+`remote_data_config`: per slot `[timeout minutes, fallback hour angle, fallback minute angle]`; the official app (12.15.2) sends `[120, 0, 0]` for temperature, UV and rain and `[60, 0, 0]` by default, before `remote_data`. A watch that never got it reads back zeros, and the Apex (firmware 20180911.01.03) then put a small dial's hand on 0 seconds after showing the value, while still reporting the value and the mode. Read form `[id, []]` returns four triples.
 
 A `comp_def` list shorter than the face count is assumed to change only the listed faces (prefix), based on the tally's single-entry `[3]`/`[5]` on the Sekel. Unverified for 2-entry lists and other models. The dial lock (`DialWriter`) depends on it.
 

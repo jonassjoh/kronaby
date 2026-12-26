@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class SessionState { DISCONNECTED, CONNECTING, DISCOVERING_COMMANDS, READING_IDENTIFICATION, READY }
 
@@ -161,7 +161,8 @@ class WatchSession(
         }
     }
 
-    private suspend fun discoverCommands(): Map<Int, String> = withTimeout(COMMAND_MAP_TIMEOUT_MILLIS) {
+    // Not withTimeout: the caller takes its CancellationException for a cancelled attempt and reports nothing.
+    private suspend fun discoverCommands(): Map<Int, String> = withTimeoutOrNull(COMMAND_MAP_TIMEOUT_MILLIS) {
         val result = linkedMapOf<Int, String>()
         for (page in 0 until WatchProtocol.COMMAND_MAP_PAGE_LIMIT) {
             val request = WatchProtocol.mapRequest(page)
@@ -179,11 +180,11 @@ class WatchSession(
 
             if (added == 0) {
                 require(result.isNotEmpty()) { "Watch returned an empty command map" }
-                return@withTimeout result.toMap()
+                return@withTimeoutOrNull result.toMap()
             }
         }
         error("Command map did not terminate after ${WatchProtocol.COMMAND_MAP_PAGE_LIMIT} pages")
-    }
+    } ?: error("Command map not read within ${COMMAND_MAP_TIMEOUT_MILLIS / 1000} s")
 
     override fun hasCommand(command: WatchCommand): Boolean = commands.containsValue(command.wireName)
 
@@ -283,7 +284,7 @@ class WatchSession(
 
     suspend fun stopVibration() = send(WatchCommand.VIBRATOR_END, WatchProtocol::stopVibration)
 
-    override suspend fun send(command: WatchCommand, encode: (Int) -> ByteArray) = queue.withLock {
+    override suspend fun send(command: WatchCommand, encode: (Int) -> ByteArray) = queued(command) {
         check(state.value == SessionState.READY && transport.isConnected) { "Watch is not ready" }
         val name = command.wireName
         val id = commandId(command) ?: error("Command unavailable: $name")
@@ -301,7 +302,7 @@ class WatchSession(
         command: WatchCommand,
         encode: (Int) -> ByteArray,
         decode: (Int, ByteArray) -> T,
-    ): T = queue.withLock {
+    ): T = queued(command) {
         check(state.value == SessionState.READY && transport.isConnected) { "Watch is not ready" }
         val id = commandId(command) ?: error("Command unavailable: ${command.wireName}")
         val request = encode(id)
@@ -311,6 +312,22 @@ class WatchSession(
         // Activity and future personal data must not enter exported diagnostics.
         log("RX ${command.wireName}: ${response.size} bytes; payload omitted")
         decode(id, response)
+    }
+
+    /**
+     * One command at a time. The transport closes the link by itself when an operation times out or is cancelled half
+     * way, and a caller may ignore that error: the session ends here instead of staying ready over a closed link.
+     */
+    private suspend inline fun <T> queued(command: WatchCommand, operation: () -> T): T = queue.withLock {
+        try {
+            operation()
+        } catch (error: Throwable) {
+            if (!closing && !transport.isConnected && state.value != SessionState.DISCONNECTED) {
+                log("Link closed during ${command.wireName}; session ended")
+                disconnect()
+            }
+            throw error
+        }
     }
 
     // The Apex reports its battery level ({error: 22}) once, right after connecting and before the command map is
@@ -337,8 +354,17 @@ class WatchSession(
     }
 
     fun onEvent(bytes: ByteArray) {
-        log("RX event: ${bytes.toHex()}")
-        runCatching { MessagePack.decode(bytes) }.fold(
+        val decodedEvent = runCatching { MessagePack.decode(bytes) }
+        // A step count is activity data and stays out of the diagnostics; the event itself is still listed.
+        val carriesSteps = commandId(WatchCommand.STEPS_NOW)?.toLong()?.let { stepsId ->
+            (decodedEvent.getOrNull() as? Map<*, *>)?.containsKey(stepsId)
+        } == true
+        if (carriesSteps) {
+            log("RX event: ${WatchCommand.STEPS_NOW.wireName}, ${bytes.size} bytes; payload omitted")
+        } else {
+            log("RX event: ${bytes.toHex()}")
+        }
+        decodedEvent.fold(
             onSuccess = { event ->
                 val envelope = event as? Map<*, *>
                 if (commands.isEmpty() && envelope != null && earlyEvents.size < MAX_EARLY_EVENTS) {
@@ -363,7 +389,7 @@ class WatchSession(
                 val buttonId = commands.entries.firstOrNull { it.value == WatchCommand.BUTTON.wireName }?.key?.toLong()
                 val button = (event as? Map<*, *>)?.get(buttonId)
                 if (button == null) {
-                    log("Event: $event")
+                    if (!carriesSteps) log("Event: $event")
                 } else {
                     runCatching { WatchButtonEvent.decode(button) }.fold(
                         onSuccess = { decoded ->
@@ -382,8 +408,16 @@ class WatchSession(
         )
     }
 
+    // Closing the transport fails a command still under way. That is this cleanup, not a link that closed by itself.
+    private var closing = false
+
     fun disconnect() {
-        transport.close()
+        closing = true
+        try {
+            transport.close()
+        } finally {
+            closing = false
+        }
         battery = WatchBattery()
         onBatteryChanged?.invoke(battery)
         commands = emptyMap()

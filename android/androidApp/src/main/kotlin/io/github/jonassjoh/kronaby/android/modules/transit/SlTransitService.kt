@@ -2,6 +2,7 @@ package io.github.jonassjoh.kronaby.android.modules.transit
 
 import android.content.Context
 import android.util.AtomicFile
+import io.github.jonassjoh.kronaby.android.net.SharedHttp
 import io.github.jonassjoh.kronaby.core.actions.TransitDeparture
 import io.github.jonassjoh.kronaby.core.actions.TransitMode
 import io.github.jonassjoh.kronaby.core.actions.TransitRoute
@@ -9,17 +10,24 @@ import io.github.jonassjoh.kronaby.core.actions.TransitService
 import io.github.jonassjoh.kronaby.core.actions.TransitStop
 import io.github.jonassjoh.kronaby.core.actions.upcomingDepartures
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URI
+import java.io.IOException
 import java.net.URLEncoder
 import java.time.Instant
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resumeWithException
 
 /** SL product codes belong to this provider, not the portable transit model. */
 private val TransitMode.slClass: Int get() = when (this) {
@@ -50,7 +58,7 @@ class SlTransitService(context: Context) : TransitService {
                     return@withLock saved
                 }
             }
-            val response = get("https://transport.integration.sl.se/v1/sites?expand=true")
+            val response = transitGet("https://transport.integration.sl.se/v1/sites?expand=true")
             val stops = parseStops(response)
             require(stops.isNotEmpty()) { "Empty station catalogue" }
             val output = file.startWrite()
@@ -83,7 +91,7 @@ class SlTransitService(context: Context) : TransitService {
                 "$key=${URLEncoder.encode(value, "UTF-8")}"
             }
             parseDepartures(
-                JSONObject(get("https://journeyplanner.integration.sl.se/v2/trips?$query")),
+                JSONObject(transitGet("https://journeyplanner.integration.sl.se/v2/trips?$query")),
                 route,
                 nowSeconds,
             )
@@ -92,7 +100,7 @@ class SlTransitService(context: Context) : TransitService {
     override suspend fun searchStops(query: String): List<TransitStop> = withContext(Dispatchers.IO) {
         val name = URLEncoder.encode(query, "UTF-8")
         val response = JSONObject(
-            get(
+            transitGet(
                 "https://journeyplanner.integration.sl.se/v2/stop-finder?name_sf=$name&any_obj_filter_sf=2&type_sf=any",
             ),
         )
@@ -110,31 +118,6 @@ class SlTransitService(context: Context) : TransitService {
                 )
             }.getOrNull()
         }.distinctBy { it.id }.sortedBy { it.displayName.lowercase() }
-    }
-
-    private fun get(url: String): String {
-        val connection = URI(url).toURL().openConnection() as HttpURLConnection
-        try {
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 15_000
-            connection.instanceFollowRedirects = false
-            connection.setRequestProperty("Accept", "application/json")
-            check(connection.responseCode == 200) { "Transit service unavailable" }
-            val bytes = connection.inputStream.use { input ->
-                val output = ByteArrayOutputStream()
-                val buffer = ByteArray(8192)
-                while (output.size() <= MAX_BYTES) {
-                    val count = input.read(buffer, 0, minOf(buffer.size, MAX_BYTES + 1 - output.size()))
-                    if (count < 0) break
-                    output.write(buffer, 0, count)
-                }
-                output.toByteArray()
-            }
-            require(bytes.size <= MAX_BYTES) { "Transit response too large" }
-            return bytes.toString(Charsets.UTF_8)
-        } finally {
-            connection.disconnect()
-        }
     }
 
     private fun parseStops(text: String): List<TransitStop> {
@@ -204,8 +187,56 @@ class SlTransitService(context: Context) : TransitService {
         val status = row.optJSONArray("realtimeStatus") ?: return false
         return (0 until status.length()).any { status.optString(it) in setOf("CANCELLED", "DELETED") }
     }
+}
 
-    private companion object {
-        const val MAX_BYTES = 8 * 1024 * 1024
+/**
+ * One GET with a time limit for the whole exchange. Cancelling closes the connection at once: the module's cleanup
+ * waits for a running request, and the Bluetooth disconnect waits for the cleanup.
+ */
+internal suspend fun transitGet(url: String, maxBytes: Int = MAX_TRANSIT_BYTES): String {
+    val call = transitHttp.newCall(Request.Builder().url(url).header("Accept", "application/json").build())
+    return suspendCancellableCoroutine { continuation ->
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            // The supertype names this parameter with a single letter.
+            @Suppress("PARAMETER_NAME_CHANGED_ON_OVERRIDE")
+            override fun onFailure(call: Call, failure: IOException) {
+                if (continuation.isActive) continuation.resumeWithException(failure)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                val text = runCatching { response.use { transitText(it, maxBytes) } }
+                if (continuation.isActive) continuation.resumeWith(text)
+            }
+        })
     }
+}
+
+private fun transitText(response: Response, maxBytes: Int): String {
+    check(response.code == 200) { "Transit service unavailable" }
+    val bytes = response.body.byteStream().use { input ->
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (output.size() <= maxBytes) {
+            val count = input.read(buffer, 0, minOf(buffer.size, maxBytes + 1 - output.size()))
+            if (count < 0) break
+            output.write(buffer, 0, count)
+        }
+        output.toByteArray()
+    }
+    require(bytes.size <= maxBytes) { "Transit response too large" }
+    return bytes.toString(Charsets.UTF_8)
+}
+
+private const val MAX_TRANSIT_BYTES = 8 * 1024 * 1024
+
+// Derived from the shared client; the first request builds it.
+private val transitHttp: OkHttpClient by lazy {
+    SharedHttp.client.newBuilder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .callTimeout(30, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
 }

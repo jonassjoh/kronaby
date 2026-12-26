@@ -23,6 +23,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import io.github.jonassjoh.kronaby.android.app.KronabyApplication
 import io.github.jonassjoh.kronaby.android.app.WatchRuntime
 import io.github.jonassjoh.kronaby.android.diagnostics.DiagnosticLog
+import io.github.jonassjoh.kronaby.android.diagnostics.writeSharedLog
 import io.github.jonassjoh.kronaby.android.permissions.BluetoothPermissions
 import io.github.jonassjoh.kronaby.android.ui.KronabyScreen
 import io.github.jonassjoh.kronaby.core.connection.SessionState
@@ -135,9 +136,12 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val shared = try {
                 withContext(Dispatchers.IO) {
-                    val directory = File(cacheDir, SHARED_LOG_DIRECTORY).apply { mkdirs() }
-                    val file = File(directory, "kronaby-unofficial.log.txt")
-                    file.writeText(model.diagnosticText())
+                    val timestamp = Instant.now().toString().replace(':', '-')
+                    val file = writeSharedLog(
+                        File(cacheDir, SHARED_LOG_DIRECTORY),
+                        "kronaby-unofficial-$timestamp.log.txt",
+                        model.diagnosticText(),
+                    )
                     FileProvider.getUriForFile(this@MainActivity, "$packageName.shared-log", file)
                 }
             } catch (error: IOException) {

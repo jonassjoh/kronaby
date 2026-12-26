@@ -4,6 +4,7 @@ import io.github.jonassjoh.kronaby.core.actions.ActionAssignment
 import io.github.jonassjoh.kronaby.core.actions.ActionTrigger
 import io.github.jonassjoh.kronaby.core.actions.ModuleEnablement
 import io.github.jonassjoh.kronaby.core.actions.WatchAction
+import io.github.jonassjoh.kronaby.core.actions.assignmentConflict
 import io.github.jonassjoh.kronaby.core.actions.updateActionAssignment
 import io.github.jonassjoh.kronaby.core.protocol.WatchButton
 import io.github.jonassjoh.kronaby.core.protocol.WatchGesture
@@ -40,5 +41,35 @@ class ModuleEnablementTest {
         assertFailsWith<IllegalArgumentException> { updateActionAssignment(assignments, action, first, second) }
         val unassigned = updateActionAssignment(assignments, action, first, null)
         assertEquals(assignments.toSet(), updateActionAssignment(unassigned, action, null, first).toSet())
+    }
+
+    @Test
+    fun aGestureThatWentToAnotherActionConflictsEvenWhenItWasThisActionsOwn() {
+        // A profile switch under an open action page: the page still names `first`, which another action has now.
+        val switched = listOf(ActionAssignment(first, WatchAction.DICE))
+        assertTrue(assignmentConflict(switched, action, first, first))
+        assertFailsWith<IllegalArgumentException> { updateActionAssignment(switched, action, first, first) }
+        assertFalse(assignmentConflict(assignments, action, first, first))
+        assertTrue(assignmentConflict(assignments, action, first, second))
+        assertFalse(assignmentConflict(switched, action, first, null))
+    }
+
+    @Test
+    fun theConflictCheckCoversEveryCaseTheUpdateRefuses() {
+        val triggers = listOf(first, second, null)
+        val layouts = listOf(
+            emptyList(),
+            assignments,
+            listOf(ActionAssignment(first, WatchAction.DICE)),
+            listOf(ActionAssignment(first, WatchAction.DICE), ActionAssignment(second, action)),
+        )
+        for (layout in layouts) {
+            for (previous in triggers) {
+                for (next in triggers) {
+                    val refused = runCatching { updateActionAssignment(layout, action, previous, next) }.isFailure
+                    assertEquals(refused, assignmentConflict(layout, action, previous, next))
+                }
+            }
+        }
     }
 }

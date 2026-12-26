@@ -133,14 +133,27 @@ data class NotificationSettings(
     }
 
     /**
-     * Only apps with rules have their notification's names (title, chat, account line) and text read, and only
-     * while their hands are shown: rules do nothing else.
+     * Only selected apps with rules have their notification's names (title, chat, account line) and text read, and
+     * only while their hands are shown: rules do nothing else.
      */
     fun wantsSender(packageName: String): Boolean =
-        packageName !in handsOff && people[packageName].orEmpty().isNotEmpty()
+        packageName in apps && packageName !in handsOff && people[packageName].orEmpty().isNotEmpty()
 
-    /** Text is read only for apps with a text filter or rules. */
-    fun wantsText(packageName: String): Boolean = textFilters[packageName]?.empty == false || wantsSender(packageName)
+    /** Text is read only for selected apps with a text filter or rules. */
+    fun wantsText(packageName: String): Boolean =
+        (packageName in apps && textFilters[packageName]?.empty == false) || wantsSender(packageName)
+
+    /** [packageName] taken off the list, with everything that was set for it. */
+    fun withoutApp(packageName: String): NotificationSettings = copy(
+        apps = apps - packageName,
+        hands = hands - packageName,
+        handsOff = handsOff - packageName,
+        people = people - packageName,
+        ruleScopes = ruleScopes - packageName,
+        regexRules = regexRules - packageName,
+        textFilters = textFilters - packageName,
+        patterns = patterns - packageName,
+    )
 
     /**
      * The hour hand always points to the app's number. The minute hand comes from the rule that fits ([ruleFor]),
@@ -157,17 +170,18 @@ data class NotificationSettings(
     }
 
     /**
-     * The first rule of [packageName] that fits. A rule is plain text or, where the user said so, a regular
-     * expression; both are found case-insensitively anywhere in the value. Rules are tried first on [names]
-     * (sender, chat, account line) — a rule that equals a name before the others — and then on [text] (the message
-     * without its title), each rule only where its scope allows. Null when no rule fits.
+     * The first rule of [packageName] that fits, in the order they are listed and stored ([sorted]). A rule is plain
+     * text or, where the user said so, a regular expression; both are found case-insensitively anywhere in the
+     * value. Rules are tried first on [names] (sender, chat, account line) — a rule that equals a name before the
+     * others — and then on [text] (the message without its title), each rule only where its scope allows. Null when
+     * no rule fits.
      */
     fun ruleFor(packageName: String, names: List<String>, text: String = ""): String? {
         if (packageName in handsOff) return null
         val expressions = regexRules[packageName].orEmpty()
         val scopes = ruleScopes[packageName].orEmpty()
         val known = names.map { it.trim() }.filter { it.isNotEmpty() }
-        val rules = people[packageName].orEmpty().keys
+        val rules = sorted(people[packageName].orEmpty()).keys
         val inNames = rules.filter { (scopes[it] ?: RuleScope.BOTH) != RuleScope.TEXT }
         val inText = rules.filter { (scopes[it] ?: RuleScope.BOTH) != RuleScope.NAME }
         val found = rules.associateWith { ruleMatcher(it, it in expressions) }

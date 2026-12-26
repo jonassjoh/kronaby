@@ -13,9 +13,11 @@ import io.github.jonassjoh.kronaby.android.app.KronabyApplication
 class WatchCompanionService : CompanionDeviceService() {
     private val runtimes get() = (application as KronabyApplication).runtimes
 
-    /** Presence goes to the slot that owns this watch (slot 0 when none claims it yet). */
-    private fun runtimeFor(address: String) =
-        runtimes.firstOrNull { it.currentAddress.equals(address, ignoreCase = true) } ?: runtimes.first()
+    /**
+     * Presence goes to the slot that reconnects to this watch (slot 0 when none claims it yet); only that slot acts
+     * on it.
+     */
+    private fun runtimeFor(address: String) = runtimes.firstOrNull { it.remembers(address) } ?: runtimes.first()
 
     override fun onCreate() {
         super.onCreate()

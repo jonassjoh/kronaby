@@ -98,6 +98,8 @@ class TallyCounterModule(
             for (target in displayUpdates) {
                 mutex.withLock {
                     if (!isCurrent(target)) return@withLock
+                    // Set by an earlier round: the counter's hands may already be on the watch.
+                    val displayed = state.value.restoreRequired
                     try {
                         syncModuleDisplay(
                             active = { state.value.counter.active },
@@ -105,11 +107,14 @@ class TallyCounterModule(
                             restoreRequired = { state.value.restoreRequired },
                             show = {
                                 val counter = state.value.counter
-                                check(
-                                    dials.showMainHands(HandAngles(counter.hourDegrees, counter.minuteDegrees), action),
-                                )
+                                val hands = HandAngles(counter.hourDegrees, counter.minuteDegrees)
+                                if (!dials.showMainHands(hands, action)) {
+                                    // Not shown although it was before, or the connection is gone: a failed display.
+                                    if (displayed || !isCurrent(target)) displayFailed()
+                                    refuseStart()
+                                }
                             },
-                            restore = { check(dials.restore(action, cleanup = true)) },
+                            restore = { if (!dials.restore(action, cleanup = true)) displayFailed() },
                             markRestore = ::markRestore,
                         )
                         if (!state.value.counter.active && !state.value.restoreRequired) {
@@ -219,6 +224,19 @@ class TallyCounterModule(
     private fun requestDisplay() {
         session?.let { displayUpdates.trySend(it) }
     }
+
+    /**
+     * The display belongs to something else (a live stopwatch, notification or automation hands) and nothing of the
+     * counter is on the watch: the counter stays off and no recovery is owed.
+     */
+    private suspend fun refuseStart() {
+        markRestore(false)
+        mutableState.update { it.copy(counter = it.counter.copy(active = false)) }
+        environment.reportResource(R.string.save_blocked_busy)
+    }
+
+    /** Has no text of its own, so the user gets the counter's message for a failed display. */
+    private fun displayFailed(): Nothing = throw IllegalStateException()
 
     private suspend fun markRestore(required: Boolean) {
         if (state.value.restoreRequired == required) return

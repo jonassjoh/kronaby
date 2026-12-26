@@ -57,11 +57,11 @@ data class DialCapabilities(
             }
             val hundredScaleDials = faces.indices.filter { index ->
                 if (modern != null) {
-                    // Capabilities.getSupportedScales: Scale.ZeroToHundred position 3 in the scale bitmask.
+                    // The 0–100 scale is position 3 in the scale bitmask.
                     val face = faces[index] as List<*>
                     (face[1] as Long).toInt() and (1 shl 3) != 0
                 } else {
-                    // Without field 1 details, each subdial supports ZeroToHundred and ZeroToTwelve.
+                    // Without field 1 details, each subdial supports the 0–100 and 0–12 scales.
                     index > 0
                 }
             }.toSet()
@@ -77,8 +77,8 @@ data class DialCapabilities(
                 flag(4),
                 flag(37),
                 hundredScaleDials,
-                explicitScaleDials(4), // Scale.ZeroToThirtyOne
-                explicitScaleDials(5), // Scale.DaysOfWeek
+                explicitScaleDials(4), // 0–31 (date) scale
+                explicitScaleDials(5), // weekdays scale
                 faces.indices.mapNotNull { index ->
                     val scale = if (modern != null) {
                         reportedUvScale(((faces[index] as List<*>)[1] as Long).toInt())

@@ -41,9 +41,10 @@ Shared features depend on `WatchCommandClient` and small platform interfaces. `C
 
 - `core/dial/DialWriter.kt` encodes and enforces the per-watch dial lock (writable prefix); it is the only sender of `comp_def`/`remote_data` (`DialWriteBoundaryTest`). `DialController` owns the one writer and serializes all display writes; the watch-face mode (`WatchFaceMode.kt`, `syncPlan`) decides when it may write.
 - Modules never hold their own writer: tally uses `WatchHandDisplay` (`mainDialWritable`, `showMainHands`, `restore`); Temporary dial and Next departure use `DialController`. Each reports itself unavailable when its dial is locked.
-- `core/dial/DisplayOwnership.kt`: only the current owner may change or restore. Restore checks ownership before clearing overrides and releases only after writes succeed. Cleanup uses cached weather.
+- `core/dial/DisplayOwnership.kt`: only the current owner may change or restore. Restore checks ownership before clearing overrides and releases only after writes succeed; a display that was refused, or a restore that cannot run at its moment, gives the claim back at once. Cleanup and restores use cached weather.
 - `ModuleTask`: cancellable temporary mode; restoration is non-cancellable; no new job until cleanup finishes.
 - `syncModuleDisplay`: writes a recovery marker before the first display write, restores the full face before clearing it (tally).
+- `DialController` keeps its own marker (`dial.shown.pending`) for every other temporary face and main-hand display; while it is set and nothing owns the display, a background sync makes the restore ([watch face](../features/watch-face.md#how-it-works)).
 - `DialController.keepTemporaryDisplayAwake`: bounded wake lock, see [connection](connection.md#temporary-displays-and-cpu-sleep).
 - Temporary features have a saved duration (1–300 s, NumberStepper) per watch and copy, counted from the result write. Tally exits manually.
 - `DialFeature` (`core/dial/`): settings → angles or modes. Previews: `android/dial/DialPresentation.kt`.

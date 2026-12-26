@@ -162,6 +162,31 @@ class WatchActionStore internal constructor(
 
     fun forModule(action: WatchAction): WatchActionStore = WatchActionStore(preferences, modulePrefix(action))
 
+    /** User-given titles by action name. */
+    fun titles(): Map<String, String> = preferences.all.mapNotNull { (key, value) ->
+        (value as? String)?.takeIf { key.startsWith(TITLE) }?.let { key.removePrefix(TITLE) to it }
+    }.toMap()
+
+    fun saveTitle(action: WatchAction, title: String) = preferences.edit().apply {
+        if (title.isBlank()) remove(TITLE + action.name) else putString(TITLE + action.name, title)
+    }.apply()
+
+    /**
+     * Titles used to be kept per watch slot, shared by every watch saved in it. Once per watch, the slot's titles
+     * of the actions this watch has become its own; the slot's are left as they are for its other watches. A watch
+     * without any settings is new and has no titles yet.
+     */
+    fun adoptTitles(slotTitles: Map<String, String>) {
+        if (preferences.getBoolean(TITLES_ADOPTED, false)) return
+        val edit = preferences.edit().putBoolean(TITLES_ADOPTED, true)
+        if (preferences.all.isNotEmpty()) {
+            val copies = preferences.getStringSet(COPIED_MODULES, emptySet()).orEmpty()
+            slotTitles.filter { (name, title) -> title.isNotBlank() && ('#' !in name || name in copies) }
+                .forEach { (name, title) -> edit.putString(TITLE + name, title) }
+        }
+        edit.apply()
+    }
+
     fun copies(): List<WatchAction> = preferences.getStringSet(COPIED_MODULES, emptySet()).orEmpty()
         .mapNotNull { runCatching { WatchAction.valueOf(it) }.getOrNull() }
         .filter { it.number > 1 }.sortedWith(compareBy({ it.base.name }, { it.number }))
@@ -188,13 +213,15 @@ class WatchActionStore internal constructor(
         check(edit.commit()) { "Could not remove unavailable modules" }
     }
 
+    /** [reserved]: identities a macro still lists although their copy is gone; a new copy must not take them. */
     fun addCopy(
         action: WatchAction,
         configuration: ModuleConfiguration = ModuleConfiguration {},
         triggers: Set<ActionTrigger> = emptySet(),
+        reserved: Collection<WatchAction> = emptyList(),
     ): WatchAction {
         val copies = copies()
-        val next = nextModuleCopy(action, copies)
+        val next = nextModuleCopy(action, copies + reserved)
         val edit = preferences.edit()
         preferences.all.keys.filter { it.startsWith(modulePrefix(next)) }.forEach(edit::remove)
         edit.putStringSet(COPIED_MODULES, (copies + next).map { it.name }.toSet())
@@ -311,15 +338,24 @@ class WatchActionStore internal constructor(
         private const val RULE_RESULT = "watch_profiles.rule_result"
         private const val SWITCH_TARGET = "switch_profile.target"
         private const val SWITCH_BUTTON = "switch_profile.button"
+        private const val TITLE = "title."
+        private const val TITLES_ADOPTED = "titles.adopted"
 
         /**
          * Replaces one watch's settings with another's: buttons, profiles, modules, dials. What describes the
          * target watch itself stays as it is ([KEPT]).
          */
         fun copy(context: Context, fromKey: String, toKey: String): Boolean {
-            val source = context.getSharedPreferences("actions-${digest(fromKey)}", Context.MODE_PRIVATE).all
-            if (source.isEmpty() || digest(fromKey) == digest(toKey)) return false
-            val target = context.getSharedPreferences("actions-${digest(toKey)}", Context.MODE_PRIVATE)
+            if (digest(fromKey) == digest(toKey)) return false
+            return copy(
+                context.getSharedPreferences("actions-${digest(fromKey)}", Context.MODE_PRIVATE),
+                context.getSharedPreferences("actions-${digest(toKey)}", Context.MODE_PRIVATE),
+            )
+        }
+
+        fun copy(from: SharedPreferences, target: SharedPreferences): Boolean {
+            val source = from.all
+            if (source.isEmpty()) return false
             fun kept(key: String) = KEPT.any { it in key }
             val edit = target.edit()
             target.all.keys.filterNot(::kept).forEach(edit::remove)
@@ -333,6 +369,8 @@ class WatchActionStore internal constructor(
                     is Set<*> -> edit.putStringSet(key, value.map { it.toString() }.toSet())
                 }
             }
+            // The copied actions come with the source's titles (or none); the target slot's older ones are not theirs.
+            edit.putBoolean(TITLES_ADOPTED, true)
             return edit.commit()
         }
 

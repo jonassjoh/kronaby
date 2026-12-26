@@ -24,17 +24,27 @@ class LostWatchController(
     private val scope: CoroutineScope,
     private val foreground: () -> Boolean,
     private val permitted: () -> Boolean,
+    /** The app itself is ending the connection (app left, disconnect in the app): that is no loss. */
+    private val closedByApp: () -> Boolean = { false },
     private val fetch: suspend () -> SavedPlace,
 ) {
     private val mutableState = MutableStateFlow(LostWatchState())
     val state = mutableState.asStateFlow()
     private var preferences: ModulePreferences? = null
+    private var watchKey: String? = null
     private var armed = false
     private var generation = 0
     private var job: Job? = null
 
-    fun load(store: ModulePreferences?) {
+    fun load(store: ModulePreferences?, deviceKey: String? = null) {
+        // Every connection attempt loads its watch again. For the same watch that is no intentional disconnect:
+        // the wait after a loss goes on until the watch is ready again.
+        if (store != null && deviceKey != null && deviceKey == watchKey) {
+            armed = false
+            return
+        }
         intentionalDisconnect()
+        watchKey = deviceKey.takeIf { store != null }
         preferences = store
         mutableState.value = LostWatchState(
             selected = store != null,
@@ -63,7 +73,7 @@ class LostWatchController(
         if (!armed) return
         armed = false
         val store = preferences ?: return
-        if (!state.value.enabled || !foreground() || !permitted()) return
+        if (!state.value.enabled || closedByApp() || !foreground() || !permitted()) return
         val token = ++generation
         mutableState.value = state.value.copy(busy = true, message = null)
         job = scope.launch {

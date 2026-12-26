@@ -28,10 +28,7 @@ class BookmarkCaptureTest {
         val gate = CompletableDeferred<SavedPlace>()
         var foreground = false
         var failures = 0
-        val capture = BookmarkCapture(this, { foreground }, { gate.await() }, {
-            it()
-            true
-        }, { failures++ })
+        val capture = BookmarkCapture(this, { foreground }, { gate.await() }, { failures++ })
         capture.load(store)
         assertFalse(capture.capture())
         foreground = true
@@ -50,8 +47,8 @@ class BookmarkCaptureTest {
     }
 
     @Test
-    fun disabledHostOrBackgroundAndFailurePreserveOldBookmarkWithoutRetry() = runTest {
-        for (failure in listOf("background", "host", "fetch", "storage")) {
+    fun backgroundAndFailurePreserveOldBookmarkWithoutRetryAndOnlyBackgroundIsSilent() = runTest {
+        for (failure in listOf("background", "fetch", "storage")) {
             val store = FeatureMemory()
             store.values[BookmarkCapture.KEY] = place.encode()
             val gate = CompletableDeferred<Unit>()
@@ -66,14 +63,6 @@ class BookmarkCaptureTest {
                     gate.await()
                     if (failure == "fetch") error("No location")
                     place.copy(latitude = 1.0)
-                },
-                {
-                    if (failure == "host") {
-                        false
-                    } else {
-                        it()
-                        true
-                    }
                 },
                 { failures++ },
             )
@@ -105,10 +94,6 @@ class BookmarkCaptureTest {
                 withContext(NonCancellable) { gates[index].await() }
                 place.copy(latitude = index.toDouble())
             },
-            {
-                it()
-                true
-            },
             { error("No platform failure expected") },
         )
         capture.load(first)
@@ -137,9 +122,6 @@ class BookmarkCaptureTest {
         val capture = BookmarkCapture(this, { true }, {
             gate.await()
             place
-        }, {
-            it()
-            true
         }, { failures++ })
         capture.load(store)
         store.fail = true

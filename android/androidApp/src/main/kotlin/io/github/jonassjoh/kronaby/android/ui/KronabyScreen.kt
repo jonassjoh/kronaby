@@ -180,7 +180,10 @@ fun KronabyScreen(
         Destination.WATCH_QUIET_HOURS -> rememberWatchQuietEditor(model.schedules, state)
         else -> null
     }
+    // The gesture the page was opened with, as long as the action is still on it: a profile switch under the open
+    // page (Test now, a pusher, a time or place rule) can give that gesture to another action.
     val previous = originalGesture?.let { gesture -> originalButton?.let { ActionTrigger(it, gesture) } }
+        ?.takeIf { opened -> state.assignments.any { it.trigger == opened && it.action == selectedAction } }
     val moduleEnabled = state.moduleEnablement.isEnabled(selectedAction)
     // A profile choice only counts when it is not the one the chosen pusher uses anyway.
     val dirty = draft.copy(profile = draftProfile?.name).isDirty(
@@ -266,9 +269,13 @@ fun KronabyScreen(
                 },
                 onSave = save@{
                     val conflict = if (draftProfile != null) {
-                        draft.conflicts(draftProfile.assignments.filter { it.action != selectedAction }, null)
+                        draft.conflicts(
+                            draftProfile.assignments.filter { it.action != selectedAction },
+                            selectedAction,
+                            null,
+                        )
                     } else {
-                        draft.conflicts(state.assignments, previous)
+                        draft.conflicts(state.assignments, selectedAction, previous)
                     }
                     val error = when {
                         conflict -> R.string.assignment_conflict
@@ -595,8 +602,7 @@ fun KronabyScreen(
                                         profiles = buttonProfiles.map { it.name },
                                         inUse = { profilesInUse.of(it) },
                                         onRemove = {
-                                            val restore =
-                                                model.removeModuleWithUndo(selectedAction, previous, draft.enabled)
+                                            val restore = model.removeModuleWithUndo(selectedAction, previous)
                                             if (restore != null) {
                                                 undo.offer(resources.getString(R.string.undo_removed, openTitle)) {
                                                     if (!restore()) {

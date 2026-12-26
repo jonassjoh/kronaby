@@ -9,6 +9,8 @@ import android.bluetooth.BluetoothProfile
 import android.content.Context
 import android.os.Build
 import androidx.core.content.ContextCompat
+import io.github.jonassjoh.kronaby.android.R
+import io.github.jonassjoh.kronaby.android.permissions.BluetoothPermissions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -17,14 +19,15 @@ data class PresentationState(
     val registered: Boolean = false,
     val host: String? = null,
     val connected: Boolean = false,
-    val message: String? = null,
+    // Why the keyboard did not start, as a string resource the settings page shows once.
+    val message: Int? = null,
 )
 
 /**
  * Experimental: the phone acts as a Bluetooth keyboard (HID device profile, Android 9+) for a laptop, and
  * watch buttons send arrow keys for the next or previous slide. Not every phone supports the HID device role.
  */
-// HID APIs are only touched after start() checked for Android 9+; the Bluetooth connect permission is required anyway.
+// HID APIs are only touched after start() checked for Android 9+ and the Bluetooth connect permission.
 @SuppressLint("MissingPermission")
 @android.annotation.TargetApi(28)
 class PresentationRemote(private val context: Context, private val log: (String) -> Unit) {
@@ -55,8 +58,10 @@ class PresentationRemote(private val context: Context, private val log: (String)
 
     fun start() {
         if (Build.VERSION.SDK_INT < 28 || hid != null) return
-        val bluetooth = adapter ?: return
-        bluetooth.getProfileProxy(
+        // Registering the keyboard throws without the permission.
+        if (!BluetoothPermissions.canConnect(context)) return failed(R.string.permissions_denied)
+        val bluetooth = adapter ?: return failed(R.string.presentation_start_failed)
+        val requested = bluetooth.getProfileProxy(
             context,
             object : BluetoothProfile.ServiceListener {
                 override fun onServiceConnected(profile: Int, proxy: BluetoothProfile) {
@@ -69,8 +74,15 @@ class PresentationRemote(private val context: Context, private val log: (String)
                         BluetoothHidDevice.SUBCLASS1_KEYBOARD,
                         KEYBOARD_DESCRIPTOR,
                     )
-                    val ok = device.registerApp(sdp, null, null, ContextCompat.getMainExecutor(context), callback)
-                    if (!ok) mutableState.value = state.value.copy(message = "register failed")
+                    val registered = runCatching {
+                        device.registerApp(sdp, null, null, ContextCompat.getMainExecutor(context), callback)
+                    }.getOrDefault(false)
+                    if (!registered) {
+                        // A proxy that stays behind would make every later start() return at once.
+                        hid = null
+                        runCatching { bluetooth.closeProfileProxy(BluetoothProfile.HID_DEVICE, device) }
+                        failed(R.string.presentation_start_failed)
+                    }
                 }
 
                 override fun onServiceDisconnected(profile: Int) {
@@ -80,6 +92,16 @@ class PresentationRemote(private val context: Context, private val log: (String)
             },
             BluetoothProfile.HID_DEVICE,
         )
+        if (!requested) failed(R.string.presentation_start_failed)
+    }
+
+    private fun failed(message: Int) {
+        mutableState.value = state.value.copy(message = message)
+        log("Presentation keyboard not started")
+    }
+
+    fun clearMessage() {
+        mutableState.value = state.value.copy(message = null)
     }
 
     fun stop() {

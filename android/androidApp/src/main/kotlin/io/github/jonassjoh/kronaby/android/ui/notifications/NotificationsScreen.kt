@@ -2,6 +2,7 @@ package io.github.jonassjoh.kronaby.android.ui.notifications
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
@@ -152,17 +153,16 @@ internal fun NotificationsScreen(
         }
     }
     fun update(app: InstalledApp, number: Int?) {
+        val name = app.packageName
         relay.configure(
-            settings.copy(
-                apps = if (number ==
-                    null
-                ) {
-                    drafts - app.packageName
-                } else {
-                    drafts + (app.packageName to number)
-                },
-                handsOff = if (number == null) settings.handsOff - app.packageName else settings.handsOff,
-            ),
+            when {
+                number == null -> settings.withoutApp(name)
+
+                // Newly added: nothing set for it at an earlier time on the list comes back with it.
+                name !in drafts -> settings.withoutApp(name).copy(apps = drafts + (name to number))
+
+                else -> settings.copy(apps = drafts + (name to number))
+            },
         )
     }
     fun setForwarding(enabled: Boolean) {
@@ -439,11 +439,7 @@ internal fun NotificationsScreen(
                 )
                 CompanionRow(
                     stringResource(R.string.notification_test),
-                    onClick = {
-                        if (!relay.test(app.packageName)) {
-                            Toast.makeText(context, R.string.notification_test_failed, Toast.LENGTH_SHORT).show()
-                        }
-                    },
+                    onClick = { relay.test(app.packageName, refused = testRefused(context)) },
                 )
                 CompanionRow(
                     stringResource(R.string.notification_remove, app.label),
@@ -692,13 +688,19 @@ private fun RuleTester(app: InstalledApp, number: Int, settings: NotificationSet
             stringResource(R.string.notification_person_hands, hands.minute ?: 12),
             stringResource(R.string.notification_tester_filtered).takeIf { blocked },
         ).joinToString(" · "),
-        onClick = {
-            if (!relay.test(app.packageName, hands.minute ?: 12)) {
-                Toast.makeText(context, R.string.notification_test_failed, Toast.LENGTH_SHORT).show()
-            }
-        },
+        onClick = { relay.test(app.packageName, hands.minute ?: 12, testRefused(context)) },
         trailing = { HandsPreview(HandTarget(number, hands.minute)) },
     )
+}
+
+/** Says why a test did not reach the watch. A busy watch is waited for first, so this can come seconds later. */
+private fun testRefused(context: Context): (NotificationResult) -> Unit = { result ->
+    val reason = when (result) {
+        NotificationResult.NOT_CONNECTED -> R.string.notification_test_not_connected
+        NotificationResult.NO_VIBRATION -> R.string.outcome_no_vibration
+        else -> R.string.notification_test_busy
+    }
+    Toast.makeText(context, reason, Toast.LENGTH_SHORT).show()
 }
 
 /** Forwarding paused for a while, or the choice of how long to pause it. */
@@ -746,7 +748,7 @@ private fun PauseRow(relay: NotificationRelay, settings: NotificationSettings) {
     ) { minutes ->
         when (minutes) {
             0 -> Unit
-            UNTIL_MORNING -> relay.pause(minutesUntilMorning(java.time.LocalDateTime.now()))
+            UNTIL_MORNING -> relay.pause(minutesUntilMorning(java.time.ZonedDateTime.now()))
             else -> relay.pause(minutes)
         }
     }
@@ -758,9 +760,9 @@ private const val MORNING_HOUR = 6
 private const val MINUTES_PER_HOUR = 60
 private const val PAUSE_END_MARGIN_MILLIS = 500L
 
-/** Minutes until the next [MORNING_HOUR] o'clock. */
-internal fun minutesUntilMorning(now: java.time.LocalDateTime): Int {
-    val today = now.toLocalDate().atTime(MORNING_HOUR, 0)
+/** Minutes until the clock next shows [MORNING_HOUR]; a night in which the clocks change is as long as it is. */
+internal fun minutesUntilMorning(now: java.time.ZonedDateTime): Int {
+    val today = now.toLocalDate().atTime(MORNING_HOUR, 0).atZone(now.zone)
     val morning = if (now.isBefore(today)) today else today.plusDays(1)
     return java.time.Duration.between(now, morning).toMinutes().toInt().coerceAtLeast(1)
 }
@@ -793,7 +795,7 @@ private fun outcomeLabel(outcome: NotificationOutcome): String = listOfNotNull(
 ).joinToString(" · ")
 
 /** [name]'s number and everything set for it, taken from [saved], for undoing its removal. */
-private fun NotificationSettings.withAppFrom(saved: NotificationSettings, name: String): NotificationSettings {
+internal fun NotificationSettings.withAppFrom(saved: NotificationSettings, name: String): NotificationSettings {
     val number = saved.apps[name] ?: return this
     return copy(
         apps = apps + (name to number),
@@ -809,7 +811,8 @@ private fun NotificationSettings.withAppFrom(saved: NotificationSettings, name: 
 
 /**
  * Rules for calls: the caller's name (or number), as plain text or as a regular expression, with its own minute
- * hand, and a field to try a name on them.
+ * hand, and a field to try a name on them. Listed by the minute hand's number; like an app's rules they keep
+ * their order while they are on screen.
  */
 @Composable
 private fun CallRulesEditor(settings: NotificationSettings, relay: NotificationRelay, accessGranted: Boolean) {
@@ -817,6 +820,7 @@ private fun CallRulesEditor(settings: NotificationSettings, relay: NotificationR
     val expressions = settings.callRegexRules
     var rule by rememberSaveable { mutableStateOf("") }
     var caller by rememberSaveable { mutableStateOf("") }
+    var order by remember { mutableStateOf(NotificationSettings.sortedCallRules(rules).keys.toList()) }
     val context = LocalContext.current
     val undo = LocalUndo.current
     val resources = LocalResources.current
@@ -826,7 +830,8 @@ private fun CallRulesEditor(settings: NotificationSettings, relay: NotificationR
         ),
         style = MaterialTheme.typography.bodySmall,
     )
-    NotificationSettings.sortedCallRules(rules).forEach { (expression, minute) ->
+    (order.filter { it in rules } + (rules.keys - order.toSet())).forEach { expression ->
+        val minute = rules.getValue(expression)
         OutlinedBlock(nested = true) {
             CompanionRow(
                 expression,
@@ -889,7 +894,9 @@ private fun CallRulesEditor(settings: NotificationSettings, relay: NotificationR
             // A new rule is plain text; its switch makes it a regular expression.
             if (trimmed.isNotEmpty() && trimmed !in rules) {
                 val minute = NotificationSettings.freeCallMinute(rules, settings.callMinuteHand)
-                relay.configure(settings.copy(callRules = rules + (trimmed to minute)))
+                val updated = rules + (trimmed to minute)
+                relay.configure(settings.copy(callRules = updated))
+                order = NotificationSettings.sortedCallRules(updated).keys.toList()
                 rule = ""
             }
         }

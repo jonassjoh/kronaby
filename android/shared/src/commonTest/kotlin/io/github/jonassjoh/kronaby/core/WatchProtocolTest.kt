@@ -8,8 +8,14 @@ import io.github.jonassjoh.kronaby.core.protocol.AlertSlots
 import io.github.jonassjoh.kronaby.core.protocol.MessagePack
 import io.github.jonassjoh.kronaby.core.protocol.WatchCommand
 import io.github.jonassjoh.kronaby.core.protocol.WatchProtocol
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -117,7 +123,8 @@ class WatchProtocolTest {
             assertFails(packet) { MessagePack.decode(hex(packet)) }
         }
         assertFails { MessagePack.decode(ByteArray(40) { 0x91.toByte() }) }
-        assertFails { MessagePack.decode(hex("a1 ff")) }
+        assertFailsWith<IllegalArgumentException> { MessagePack.decode(hex("a1 ff")) }
+        assertFailsWith<IllegalArgumentException> { MessagePack.decodeLenient(hex("81 01 a2 c3 28")) }
     }
 
     @Test
@@ -163,6 +170,20 @@ class WatchProtocolTest {
     }
 
     @Test
+    fun aCommandMapThatIsNotReadInTimeFailsTheConnectionWithAnError() = runTest {
+        val transport = FakeTransport(mutableListOf(capturedPage, hex("81 00 c0")))
+        transport.stallReads = true
+        val session = WatchSession(transport) {}
+
+        val failure = assertFailsWith<IllegalStateException> { session.connect() }
+        // A cancellation would end the attempt without a message to the user.
+        assertFalse(failure is CancellationException)
+        assertEquals("Command map not read within 120 s", failure.message)
+        assertEquals(SessionState.DISCONNECTED, session.state.value)
+        assertFalse(transport.isConnected)
+    }
+
+    @Test
     fun mapCannotSilentlyChangeAnId() = runTest {
         val transport = FakeTransport(mutableListOf(hex("81 00 81 01 a1 61"), hex("81 00 81 01 a1 62")))
         val session = WatchSession(transport) {}
@@ -205,6 +226,74 @@ class WatchProtocolTest {
         transport.failWrites = true
         assertFailsWith<IllegalStateException> { session.vibrate() }
         assertEquals(3, transport.writes.size)
+        assertEquals(SessionState.READY, session.state.value)
+    }
+
+    @Test
+    fun aCommandThatEndsWithTheLinkClosedEndsTheSession() = runTest {
+        val transport = FakeTransport(mutableListOf(capturedPage, hex("81 00 c0")))
+        val logs = mutableListOf<String>()
+        val session = WatchSession(transport, logs::add)
+        session.connect()
+        transport.timeOutWrites = true
+
+        // Optional feedback ignores a failed write; the session must not stay ready over the closed link.
+        runCatching { session.vibrate() }
+        assertEquals(SessionState.DISCONNECTED, session.state.value)
+        assertTrue(session.commands.isEmpty())
+        assertEquals(listOf("Link closed during vibrator_start; session ended"), logs.filter { "Link closed" in it })
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aCommandCancelledHalfWayEndsTheSession() = runTest {
+        val transport = FakeTransport(mutableListOf(capturedPage, hex("81 00 c0")))
+        val session = WatchSession(transport) {}
+        session.connect()
+        transport.writeGate = CompletableDeferred()
+
+        val write = launch { session.vibrate() }
+        runCurrent()
+        write.cancelAndJoin()
+        assertFalse(transport.isConnected)
+        assertEquals(SessionState.DISCONNECTED, session.state.value)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun anIntendedDisconnectDuringACommandIsNotTakenForAClosedLink() = runTest {
+        val transport = FakeTransport(mutableListOf(capturedPage, hex("81 00 c0")))
+        val logs = mutableListOf<String>()
+        val session = WatchSession(transport, logs::add)
+        session.connect()
+        var disconnects = 0
+        session.onBatteryChanged = { disconnects++ }
+        transport.writeGate = CompletableDeferred()
+
+        // Unconfined like the app's main dispatcher: the failed write resumes its caller inside close().
+        val write = async(UnconfinedTestDispatcher(testScheduler)) { runCatching { session.vibrate() } }
+        session.disconnect()
+        assertTrue(write.await().isFailure)
+        assertEquals(SessionState.DISCONNECTED, session.state.value)
+        assertEquals(1, disconnects)
+        assertFalse(logs.any { "Link closed" in it })
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aLinkLostDuringACommandEndsTheSessionWhenThatCommandFails() = runTest {
+        val transport = FakeTransport(mutableListOf(capturedPage, hex("81 00 c0")))
+        val session = WatchSession(transport) {}
+        session.connect()
+        transport.writeGate = CompletableDeferred()
+        val write = async(UnconfinedTestDispatcher(testScheduler)) { runCatching { session.vibrate() } }
+
+        // The app counts a loss only against a ready session, so it has to look before the pending write fails.
+        var readyWhenLost = false
+        transport.loseLink("Disconnected (status 8)") { readyWhenLost = session.state.value == SessionState.READY }
+        assertTrue(readyWhenLost)
+        assertEquals("Disconnected (status 8)", write.await().exceptionOrNull()?.message)
+        assertEquals(SessionState.DISCONNECTED, session.state.value)
     }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -247,6 +336,8 @@ class WatchProtocolTest {
         var failWrites = false
         var failedReads = 0
         var writeGate: CompletableDeferred<Unit>? = null
+        var timeOutWrites = false
+        var stallReads = false
 
         override suspend fun connect() {
             isConnected = true
@@ -257,6 +348,7 @@ class WatchProtocolTest {
                 failedReads--
                 throw GattStatusException("GATT read failed (status 7)")
             }
+            if (stallReads) awaitCancellation()
             return pages.removeAt(0)
         }
 
@@ -264,11 +356,29 @@ class WatchProtocolTest {
             check(isConnected)
             writes += bytes.copyOf()
             check(!failWrites) { "Injected write failure" }
-            writeGate?.await()
+            // Mirrors AndroidWatchTransport: a write that times out or is interrupted closes the link.
+            if (timeOutWrites) {
+                isConnected = false
+                error("GATT write timed out")
+            }
+            try {
+                writeGate?.await()
+            } catch (interrupted: Throwable) {
+                isConnected = false
+                throw interrupted
+            }
         }
 
         override fun close() {
             isConnected = false
+            writeGate?.completeExceptionally(IllegalStateException("Disconnected by user or session cleanup"))
+        }
+
+        /** Mirrors AndroidWatchTransport on a loss reported by Bluetooth: the owner may look, then the write fails. */
+        fun loseLink(reason: String, onLinkLost: () -> Unit) {
+            onLinkLost()
+            isConnected = false
+            writeGate?.completeExceptionally(IllegalStateException(reason))
         }
     }
 

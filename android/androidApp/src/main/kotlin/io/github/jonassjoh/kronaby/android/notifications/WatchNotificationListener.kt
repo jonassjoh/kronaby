@@ -18,8 +18,24 @@ import io.github.jonassjoh.kronaby.core.notifications.NotificationEvent
  * callbacks on Main (API 24+).
  */
 class WatchNotificationListener : NotificationListenerService() {
-    // One relay per watch slot; every connected watch gets the notification.
+    // One relay per watch slot; every connected watch gets the notification. Empty until Android has connected the
+    // listener.
     private var relays: List<NotificationRelay> = emptyList()
+
+    /**
+     * The relays of the watch slots as they are now. A slot added since the listener connected is seeded with the
+     * cards on the phone first; the one being [posted] is new to it.
+     */
+    private fun slots(posted: String? = null): List<NotificationRelay> {
+        relays = followSlots(relays, (application as KronabyApplication).runtimes.map { it.notifications }) {
+            try {
+                activeNotifications?.filter { it.key != posted }.orEmpty().map { notificationEvent(it, silent = true) }
+            } catch (_: SecurityException) {
+                emptyList()
+            }
+        }
+        return relays
+    }
 
     override fun onListenerConnected() {
         CallSoundAccess.disconnected(this)
@@ -40,7 +56,8 @@ class WatchNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
-        val controller = relays.firstOrNull() ?: return
+        val current = slots(posted = sbn.key)
+        val controller = current.firstOrNull() ?: return
         if (sbn.user != Process.myUserHandle()) return
         alarmChanged(PhoneAlarm.posted(sbn, packageName))
         val ranking = Ranking()
@@ -50,7 +67,7 @@ class WatchNotificationListener : NotificationListenerService() {
         // The phone app names the caller on its call notification; read only while a call rule asks for it.
         if (sbn.notification.category == Notification.CATEGORY_CALL && controller.settings.value.wantsCaller) {
             val caller = senders(sbn)
-            relays.forEach { it.callerNamed(sbn.key, caller) }
+            current.forEach { it.callerNamed(sbn.key, caller) }
         }
         val senders = if (controller.settings.value.wantsSender(sbn.packageName)) senders(sbn) else emptyList()
         val text = if (controller.settings.value.wantsText(sbn.packageName)) text(sbn) else ""
@@ -61,12 +78,12 @@ class WatchNotificationListener : NotificationListenerService() {
             text = text,
             body = if (controller.settings.value.wantsSender(sbn.packageName)) body(sbn) else "",
         )
-        relays.forEach { it.posted(event) }
+        current.forEach { it.posted(event) }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         alarmChanged(PhoneAlarm.removed(sbn.key))
-        relays.forEach { it.removed(sbn.key) }
+        slots().forEach { it.removed(sbn.key) }
     }
 
     private fun alarmChanged(change: PhoneAlarmChange?) {
@@ -79,7 +96,7 @@ class WatchNotificationListener : NotificationListenerService() {
     }
 
     override fun onInterruptionFilterChanged(interruptionFilter: Int) {
-        relays.forEach { it.cancelPending() }
+        slots().forEach { it.cancelPending() }
     }
 
     override fun onListenerDisconnected() {
@@ -138,4 +155,24 @@ class WatchNotificationListener : NotificationListenerService() {
         onlyAlertOnce = sbn.notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0,
         localOnly = sbn.notification.flags and Notification.FLAG_LOCAL_ONLY != 0,
     )
+}
+
+/**
+ * The relays to tell from now on. Watch slots come and go while the listener stays connected: the relay of a new
+ * slot is seeded with the [existing] cards first, so that it forwards none of them, and that of a removed slot is
+ * let go. Without [known] relays the listener is not connected, and nothing changes.
+ */
+internal fun followSlots(
+    known: List<NotificationRelay>,
+    current: List<NotificationRelay>,
+    existing: () -> List<NotificationEvent>,
+): List<NotificationRelay> {
+    if (known.isEmpty() || known == current) return known
+    val added = current - known.toSet()
+    if (added.isNotEmpty()) {
+        val cards = existing()
+        added.forEach { it.listenerConnected(cards) }
+    }
+    (known - current.toSet()).forEach { it.listenerDisconnected() }
+    return current
 }

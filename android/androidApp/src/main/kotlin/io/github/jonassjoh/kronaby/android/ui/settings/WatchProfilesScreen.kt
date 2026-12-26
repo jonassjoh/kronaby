@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.jonassjoh.kronaby.android.R
 import io.github.jonassjoh.kronaby.android.app.WatchRuntime
+import io.github.jonassjoh.kronaby.android.persistence.ProfileCodec
 import io.github.jonassjoh.kronaby.android.ui.designsystem.CompanionRow
 import io.github.jonassjoh.kronaby.android.ui.designsystem.CompanionSection
 import io.github.jonassjoh.kronaby.android.ui.designsystem.CompanionSwitchRow
@@ -41,13 +42,31 @@ internal fun WatchProfilesScreen(model: WatchRuntime) {
     val profiles by model.watchProfiles.collectAsStateWithLifecycle()
     val active by model.activeWatchProfile.collectAsStateWithLifecycle()
     val pusherProfiles by model.profiles.collectAsStateWithLifecycle()
+    val state by model.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val undo = LocalUndo.current
     val resources = LocalResources.current
     var name by rememberSaveable { mutableStateOf("") }
-    val location = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+    // The watch profile whose "by place" switch asked for the location permission.
+    var placeRequestedFor by rememberSaveable { mutableStateOf<String?>(null) }
+    val location = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        // The dialog is closed: with the permission the position may be readable now.
+        val profile = model.watchProfiles.value.firstOrNull { it.name == placeRequestedFor }
+        placeRequestedFor = null
+        val here = model.currentPlace()
+        if (profile != null && here != null) {
+            model.updateWatchProfile(profile.copy(place = ProfilePlace(here.first, here.second)))
+        } else if (profile != null) {
+            Toast.makeText(context, R.string.profiles_no_place, Toast.LENGTH_LONG).show()
+        }
+    }
     PageTitle(stringResource(R.string.watch_profiles_title))
     Text(stringResource(R.string.watch_profiles_description), style = MaterialTheme.typography.bodySmall)
+    if (!state.hasSelectedWatch) {
+        // Profiles are stored with a watch: without one, whatever is made here would be gone again.
+        Text(stringResource(R.string.save_blocked_no_watch))
+        return
+    }
     CompanionSection(stringResource(R.string.watch_profiles_new)) {
         OutlinedTextField(
             value = name,
@@ -57,7 +76,9 @@ internal fun WatchProfilesScreen(model: WatchRuntime) {
             modifier = Modifier.fillMaxWidth(),
         )
         CompanionRow(stringResource(R.string.watch_profiles_create), enabled = name.isNotBlank(), onClick = {
-            if (model.createWatchProfile(name)) {
+            if (!ProfileCodec.validName(name.trim())) {
+                Toast.makeText(context, R.string.profiles_name_invalid, Toast.LENGTH_SHORT).show()
+            } else if (model.createWatchProfile(name)) {
                 name = ""
             } else {
                 Toast.makeText(context, R.string.profiles_name_taken, Toast.LENGTH_SHORT).show()
@@ -144,13 +165,14 @@ internal fun WatchProfilesScreen(model: WatchRuntime) {
                 } else {
                     val here = model.currentPlace()
                     if (here == null) {
+                        // The launcher's answer stores the place, or says that there is none.
+                        placeRequestedFor = profile.name
                         location.launch(
                             arrayOf(
                                 Manifest.permission.ACCESS_COARSE_LOCATION,
                                 Manifest.permission.ACCESS_FINE_LOCATION,
                             ),
                         )
-                        Toast.makeText(context, R.string.profiles_no_place, Toast.LENGTH_LONG).show()
                     } else {
                         model.updateWatchProfile(profile.copy(place = ProfilePlace(here.first, here.second)))
                     }

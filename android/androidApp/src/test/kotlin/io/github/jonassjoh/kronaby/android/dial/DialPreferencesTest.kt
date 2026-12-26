@@ -184,6 +184,28 @@ class DialPreferencesTest {
     }
 
     @Test
+    fun pendingDisplayIsKeptDurablyBesideTheShownFaceAndSurvivesSavingTheFace() {
+        val storage = Memory()
+        val preferences = DialPreferences(storage)
+        assertFalse(preferences.displayPending())
+
+        preferences.saveDisplayPending(true)
+        assertTrue(storage.durable)
+        assertTrue(preferences.displayPending())
+        // Copying another watch's settings keeps what describes this watch by the shown face's key.
+        assertTrue(storage.values.keys.single().startsWith("dial.shown"))
+
+        preferences.save(DialConfiguration(configured = true))
+        preferences.saveShown(ShownFace(1, emptySet(), listOf(5), listOf(null)))
+        assertTrue(DialPreferences(storage).displayPending())
+        assertEquals(listOf(5), DialPreferences(storage).shown()?.modes)
+
+        preferences.saveDisplayPending(false)
+        assertFalse(storage.durable)
+        assertFalse(DialPreferences(storage).displayPending())
+    }
+
+    @Test
     fun shownFaceIsKeptBesideTheSavedFaceWithoutADurableWrite() {
         val storage = Memory()
         val preferences = DialPreferences(storage)

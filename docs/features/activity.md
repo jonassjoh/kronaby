@@ -10,7 +10,7 @@ Watch step count, daily goal, local history and Health Connect export. Dial disp
 - **Manage step goal and activity** (default off, per watch; enabling asks for confirmation, as the official app may manage it too). Off: goal never written, no automatic collection, page hidden, choices kept.
 - Auto collection (on by default, per watch): 5 s after ready, then 30 min after each attempt; 1 min retry if busy. No service or wake lock; stops on disconnect, switch, disable or unmanage. Bad replies skipped.
 - Manual: read today, or import 7 days (offsets 0–7; all 8 valid or nothing saved). Replaces those dates.
-- Goal: `steps_target` = int, 1,000–30,000 step 1,000; editor suggests 10,000. Sent with the page Save once stepped; stored after write and prefs commit. Never sent on reconnect.
+- Goal: `steps_target` = int, 500–30,000 step 500; editor suggests 10,000. Stepped or typed; a typed number is taken over on Save, one that is no valid goal is refused with a toast and nothing is sent. Sent with the page Save once stepped or typed; stored after write and prefs commit. Never sent on reconnect.
 
 ## Health Connect
 
@@ -24,7 +24,7 @@ Watch step count, daily goal, local history and Health Connect export. Dial disp
 
 ## Data
 
-Per-watch private prefs; excluded from diagnostics (`steps_target` payloads not logged). Reading needs no health permission.
+Per-watch private prefs; excluded from diagnostics (`steps_target` payloads and step replies not logged; a `steps_now` event only with name and size, once the command map is known). Reading needs no health permission.
 
 ## Limits
 
@@ -35,4 +35,4 @@ Unverified on hardware: accuracy, 4-int reply, goal on watch, Health Connect ent
 - `core/activity/WatchSteps.kt` (`StepsProtocol`, `StepGoal`), `core/connection/WatchQueryClient.kt`.
 - `android/activity/ActivityController.kt`, `ActivityPreferences.kt`; `android/ui/activity/ActivityEditor.kt`, `HealthStepsScreen.kt`.
 - `android/health/HealthStepsExport.kt`, `AndroidHealthSteps.kt`; `android/HealthPrivacyActivity.kt`.
-- Tests: `WatchStepsTest`, `StepsDialTest` (shared); `ActivityControllerTest`, `HealthStepsExportTest` (Android).
+- Tests: `WatchStepsTest`, `StepsDialTest` (shared); `ActivityControllerTest`, `ActivityEditorTest`, `HealthStepsExportTest` (Android).

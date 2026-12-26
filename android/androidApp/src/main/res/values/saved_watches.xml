@@ -8,6 +8,8 @@
     <string name="saved_watches_save">Save</string>
     <string name="saved_watches_cancel">Cancel</string>
     <string name="saved_watches_forget_body">Remove this watch from the list? Its settings stay on this phone.</string>
+    <string name="saved_watches_forget_blocked">Disconnect %1$s first.</string>
+    <string name="saved_watches_forget_failed">Could not remove the watch right now. Try again.</string>
     <string name="saved_watches_save_failed">Could not save the watch list. Try again.</string>
     <string name="saved_watches_load_failed">Couldn’t open this watch’s settings. Select it again.</string>
     <string name="saved_watches_manage">Manage</string>
