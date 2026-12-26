@@ -633,7 +633,7 @@
     <string name="emergency_position_unknown">(position unknown)</string>
     <string name="emergency_background">Also send the position with the app closed</string>
     <string name="emergency_allow">Allow SMS / calls and location</string>
-    <string name="emergency_guide">Use a gesture you won’t press by accident. Test it once.</string>
+    <string name="emergency_guide">Use a gesture you won’t press by accident. Test it once. While the tally counter runs, it takes the other presses: then only an ultra-long press still calls for help.</string>
     <string name="emergency_no_number">Enter a phone number first.</string>
     <string name="emergency_failed">Couldn’t send. Check the number and the SMS or call permission.</string>
     <string name="action_macro">Macro</string>

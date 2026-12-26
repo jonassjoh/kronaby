@@ -31,6 +31,25 @@ class ModuleDispatchTest {
     }
 
     @Test
+    fun emergencyIsHeardDuringAnActiveModeButNotOnAGestureTheModeUses() {
+        val press = WatchButtonEvent(0, 1)
+        val mode = FakeFeature(WatchAction.FIND_PHONE)
+        val claiming = FakeFeature(WatchAction.TALLY_COUNTER, claimed = press)
+        val emergency = FakeFeature(WatchAction.EMERGENCY.instance(2))
+        val other = FakeFeature(WatchAction.MEDIA_PLAY)
+        var enabled = true
+        val registry = FeatureRegistry(listOf(mode, claiming, emergency, other)) { it != emergency.action || enabled }
+        fun heard(event: WatchButtonEvent, active: WatchAction) = buildList {
+            registry.dispatchButtonEvent(event, active) { feature, _ -> add(feature.action) }
+        }
+        assertEquals(listOf(mode.action, emergency.action), heard(press, mode.action))
+        assertEquals(listOf(claiming.action), heard(press, claiming.action))
+        assertEquals(listOf(claiming.action, emergency.action), heard(WatchButtonEvent(0, 11), claiming.action))
+        enabled = false
+        assertEquals(listOf(mode.action), heard(press, mode.action))
+    }
+
+    @Test
     fun disabledModulesCannotExecuteButReceiveLifecycleCleanup() {
         val module = FakeFeature(WatchAction.MEDIA_PLAY)
         var enabled = false
@@ -54,8 +73,10 @@ class ModuleDispatchTest {
         }
     }
 
-    private class FakeFeature(override val action: WatchAction) : WatchFeature {
+    private class FakeFeature(override val action: WatchAction, private val claimed: WatchButtonEvent? = null) :
+        WatchFeature {
         var disconnects = 0
+        override fun claims(event: WatchButtonEvent) = event == claimed
         override fun availability() = FeatureAvailability(emptySet())
         override fun onDisconnected() {
             disconnects++

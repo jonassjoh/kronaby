@@ -9,7 +9,8 @@ A trigger is `(button, gesture)` ([gestures](../protocol.md#button-events)); an 
   action on it in the buttons as they are now, or is refused with the toast when another action has it; Test now and,
   for an original, Remove are offered again after saving.
 - Matching is exact. Long-press volume repeats until release of the same button.
-- An active mode (tally) gets every event first, including its exit gesture.
+- An active mode (tally) gets every event first, including its exit gesture. Of the other actions only
+  Emergency still gets its gesture, unless the mode uses that gesture itself (`WatchFeature.claims`).
 - Unassigned removes only that binding; module, settings, other triggers and state stay.
 - Disabled modules keep assignments but can't be started.
 - Copies have their own triggers ([overview](overview.md#identities-and-copies)).

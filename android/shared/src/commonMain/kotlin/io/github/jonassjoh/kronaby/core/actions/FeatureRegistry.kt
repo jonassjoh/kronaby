@@ -21,8 +21,12 @@ class FeatureRegistry(features: List<WatchFeature>, private val isEnabled: (Watc
         activeAction: WatchAction? = null,
         dispatch: (WatchFeature, WatchButtonEvent) -> Unit,
     ) {
+        // An active mode gets every event, and Emergency along with it: a press for help must never go unheard.
+        // Except on a gesture the mode uses itself, where counting would call for help by accident.
+        val claimed = features.any { it.action == activeAction && it.claims(event) }
         for (feature in features) {
-            if (activeAction != null && feature.action != activeAction) continue
+            val urgent = feature.action.base == WatchAction.EMERGENCY && !claimed
+            if (activeAction != null && feature.action != activeAction && !urgent) continue
             execute(feature.action) { dispatch(feature, event) }
         }
     }

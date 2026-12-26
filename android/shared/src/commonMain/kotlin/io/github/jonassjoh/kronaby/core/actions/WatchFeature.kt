@@ -13,6 +13,9 @@ interface WatchFeature {
 
     fun availability(): FeatureAvailability
 
+    /** Whether this feature, while it is the active mode, uses [event] itself; then not even Emergency gets it. */
+    fun claims(event: WatchButtonEvent): Boolean = false
+
     fun onDisconnected() {}
 }
 

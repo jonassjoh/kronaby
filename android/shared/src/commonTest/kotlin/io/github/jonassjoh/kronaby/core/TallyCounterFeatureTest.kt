@@ -20,6 +20,14 @@ import kotlin.test.assertTrue
 
 class TallyCounterFeatureTest {
     @Test
+    fun onlyAnUltraLongPressIsLeftToEmergencyWhileTheCounterRuns() {
+        val left = WatchButton.entries.flatMap { button ->
+            WatchGesture.entries.map { WatchButtonEvent(button.wireId, it.wireId) }
+        }.filterNot(TallyCounterFeature(Commands())::claims).map { it.gesture }.toSet()
+        assertEquals(setOf<WatchGesture?>(WatchGesture.ULTRA_LONG_PRESS), left)
+    }
+
+    @Test
     fun feedbackIncludesClampedAndResetInputsButIgnoresReleaseAndUnknownEvents() = runTest {
         val commands = Commands(feedback = true)
         val feature = TallyCounterFeature(commands)

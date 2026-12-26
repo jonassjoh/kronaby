@@ -3,6 +3,7 @@ package io.github.jonassjoh.kronaby.core.actions
 import io.github.jonassjoh.kronaby.core.connection.WatchCommandClient
 import io.github.jonassjoh.kronaby.core.protocol.WatchButtonEvent
 import io.github.jonassjoh.kronaby.core.protocol.WatchCommand
+import io.github.jonassjoh.kronaby.core.protocol.WatchGesture
 import io.github.jonassjoh.kronaby.core.protocol.WatchProtocol
 
 data class TallyCounterSettings(val vibrateOnInput: Boolean = false)
@@ -16,6 +17,12 @@ class TallyCounterFeature(watch: WatchCommandClient, override val action: WatchA
         watch,
         setOf(WatchCommand.DEFAULT_COMPLICATIONS, WatchCommand.REMOTE_DATA),
     ) {
+    /**
+     * All but an ultra-long press, which nobody counts with; also the release that ends a long press. The Sekel sends
+     * ultra-long from the crown only, where the long press before it has already reset the counter.
+     */
+    override fun claims(event: WatchButtonEvent): Boolean = event.gesture != WatchGesture.ULTRA_LONG_PRESS
+
     fun start(counter: TallyCounter): TallyCounter = counter.copy(active = true)
 
     fun exit(counter: TallyCounter): TallyCounter = counter.copy(active = false)

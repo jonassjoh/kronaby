@@ -633,7 +633,7 @@
     <string name="emergency_position_unknown">(Standort unbekannt)</string>
     <string name="emergency_background">Standort auch bei geschlossener App senden</string>
     <string name="emergency_allow">SMS / Anrufe und Standort erlauben</string>
-    <string name="emergency_guide">Eine Geste wählen, die du nicht versehentlich drückst. Einmal testen.</string>
+    <string name="emergency_guide">Eine Geste wählen, die du nicht versehentlich drückst. Einmal testen. Während der Zähler läuft, gehören ihm alle anderen Gesten: Dann löst nur sehr langes Drücken noch den Notruf aus.</string>
     <string name="emergency_no_number">Erst eine Telefonnummer eingeben.</string>
     <string name="emergency_failed">Senden fehlgeschlagen. Nummer und SMS- bzw. Anrufberechtigung prüfen.</string>
     <string name="action_macro">Makro</string>

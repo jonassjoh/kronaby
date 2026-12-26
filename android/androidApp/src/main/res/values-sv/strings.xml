@@ -633,7 +633,7 @@
     <string name="emergency_position_unknown">(position okänd)</string>
     <string name="emergency_background">Skicka positionen även när appen är stängd</string>
     <string name="emergency_allow">Tillåt sms / samtal och plats</string>
-    <string name="emergency_guide">Använd en gest som du inte trycker av misstag. Testa den en gång.</string>
+    <string name="emergency_guide">Använd en gest som du inte trycker av misstag. Testa den en gång. Medan räknaren är igång tar den alla andra tryck: då är det bara ett extra långt tryck som fortfarande larmar.</string>
     <string name="emergency_no_number">Ange ett telefonnummer först.</string>
     <string name="emergency_failed">Kunde inte skicka. Kontrollera numret och behörigheten för sms eller samtal.</string>
     <string name="action_macro">Makro</string>
